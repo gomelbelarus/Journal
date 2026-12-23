@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
-import android.text.Html
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,9 +18,13 @@ import kotlinx.coroutines.withContext
 import my.journal.BuildConfig
 import org.json.JSONArray
 import java.io.File
+import java.io.InterruptedIOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import java.security.MessageDigest
+import javax.net.ssl.SSLException
 
 /** Данные о доступном релизе из GitHub Releases. */
 data class ReleaseInfo(
@@ -47,7 +50,7 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data class Checking(val manual: Boolean) : UpdateState
     data object UpToDate : UpdateState
-    data object CheckError : UpdateState
+    data class CheckError(val detail: String? = null) : UpdateState
     data class Available(val info: ReleaseInfo) : UpdateState
     data class Downloading(
         val info: ReleaseInfo,
@@ -95,6 +98,17 @@ object UpdateController {
 
     /** Встроенный журнал текущей сборки (резерв, если GitHub недоступен или релизы ещё не опубликованы). */
     val builtInChangelog: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "1.3",
+            title = "1.3 (6)",
+            date = "2026-12-23",
+            notes = listOf(
+                "монохромные минималистичные силуэты полувагонов 12-132, фуры и 3-осного самосвала (вид сверху, адаптация к теме и палитре material you)",
+                "замедлено движение: грузовики в ~2.6× и полувагоны в ~2.1× медленнее для спокойной анимации",
+                "усилена проверка обновлений: добавлен чистый xml-декодер без html.fromhtml, резервный источник через редирект releases/latest и краткий код причины при ошибке",
+                "переход на нумерацию релизов 1.3, 1.4, 1.5 и далее",
+            ),
+        ),
         ChangelogEntry(
             version = "1.2.1",
             title = "1.2.1 (5)",
@@ -184,8 +198,8 @@ object UpdateController {
             val elapsed = SystemClock.elapsedRealtime() - started
             if (elapsed < minMs) delay(minMs - elapsed)
 
-            val parsed = result.getOrElse {
-                _state.value = if (manual) UpdateState.CheckError else UpdateState.Idle
+            val parsed = result.getOrElse { err ->
+                _state.value = if (manual) UpdateState.CheckError(shortErrorReason(err)) else UpdateState.Idle
                 return@launch
             }
             if (parsed.changelog.isNotEmpty()) {
@@ -302,11 +316,99 @@ object UpdateController {
     private suspend fun fetchReleases(): ParsedReleases = withContext(Dispatchers.IO) {
         val repo = Updater.repo
         check(repo.contains('/')) { "Репозиторий обновлений не настроен" }
-        // Сначала читаем releases.atom + expanded_assets (нет лимита 60 req/hr GitHub REST API на общих/мобильных IP).
-        // При любой ошибке переходим на GitHub REST API как на резервный источник.
-        val fromWeb = runCatching { fetchReleasesFromWeb(repo) }.getOrNull()
-        if (fromWeb != null) return@withContext fromWeb
-        fetchReleasesFromApi(repo)
+        // 1) releases.atom + expanded_assets (полный журнал изменений, нет лимита 60 req/hr REST API).
+        // 2) Редирект releases/latest -> expanded_assets (работает, даже если лента Atom временно недоступна).
+        // 3) GitHub REST API как последний резерв.
+        val webResult = runCatching { fetchReleasesFromWeb(repo) }
+        if (webResult.isSuccess) return@withContext webResult.getOrThrow()
+
+        val redirectResult = runCatching { fetchLatestFromRedirect(repo) }
+        if (redirectResult.isSuccess) return@withContext redirectResult.getOrThrow()
+
+        val apiResult = runCatching { fetchReleasesFromApi(repo) }
+        if (apiResult.isSuccess) return@withContext apiResult.getOrThrow()
+
+        throw (webResult.exceptionOrNull() ?: redirectResult.exceptionOrNull() ?: apiResult.exceptionOrNull()!!)
+    }
+
+    private fun fetchLatestFromRedirect(repo: String): ParsedReleases {
+        val conn = (URL("https://github.com/$repo/releases/latest").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = false
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        val tag = try {
+            val code = conn.responseCode
+            if (code == 404) return ParsedReleases(null, builtInChangelog)
+            val loc = conn.getHeaderField("Location").orEmpty()
+            check(code in 300..399 && loc.contains("/releases/tag/")) { "HTTP $code" }
+            loc.substringAfter("/releases/tag/").substringBefore('?').substringBefore('#').trim()
+        } finally {
+            conn.disconnect()
+        }
+        val version = tag.removePrefix("v").removePrefix("V")
+        if (!Updater.isNewer(version, installedVersion)) {
+            return ParsedReleases(null, builtInChangelog)
+        }
+        val asset = fetchExpandedAsset(repo, tag)
+        val notes = builtInChangelog.firstOrNull { it.version == version }?.notes.orEmpty()
+        return ParsedReleases(
+            latestUpdate = ReleaseInfo(
+                version = version,
+                apkUrl = asset.url,
+                sizeBytes = asset.sizeBytes,
+                sha256 = asset.sha256,
+                notes = notes,
+            ),
+            changelog = builtInChangelog,
+        )
+    }
+
+    private data class ExpandedAsset(
+        val url: String,
+        val sizeBytes: Long,
+        val sha256: String?,
+    )
+
+    private fun fetchExpandedAsset(repo: String, tag: String): ExpandedAsset {
+        val assetsConn = (URL("https://github.com/$repo/releases/expanded_assets/$tag").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        val assetsHtml = try {
+            check(assetsConn.responseCode in 200..299) { "HTTP ${assetsConn.responseCode}" }
+            assetsConn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            assetsConn.disconnect()
+        }
+
+        val apkPath = Regex("href=\"(/[^\"]+/releases/download/[^\"]+\\.apk)\"", RegexOption.IGNORE_CASE)
+            .find(assetsHtml)?.groupValues?.get(1)
+            ?: error("В релизе $tag не найден APK")
+        val url = "https://github.com$apkPath"
+        check(url.startsWith("https://github.com/$repo/releases/download/")) { "Недопустимый адрес APK" }
+        val shaMatch = Regex("sha256:([0-9a-fA-F]{64})").find(assetsHtml)?.groupValues?.get(1)
+        val sizeBytes = fetchContentLength(url)
+        return ExpandedAsset(url = url, sizeBytes = sizeBytes, sha256 = shaMatch)
+    }
+
+    private fun shortErrorReason(err: Throwable): String? = when (err) {
+        is UnknownHostException -> "НЕТ СЕТИ"
+        is SocketTimeoutException, is InterruptedIOException -> "ТАЙМАУТ"
+        is SSLException -> "ОШИБКА SSL"
+        else -> {
+            val msg = err.message.orEmpty()
+            val http = Regex("HTTP\\s+(\\d{3})").find(msg)?.groupValues?.get(1)
+            when {
+                http != null -> "HTTP $http"
+                msg.contains("не найден APK", ignoreCase = true) -> "НЕТ APK"
+                msg.contains("Пустая лента", ignoreCase = true) -> "ПУСТАЯ ЛЕНТА"
+                else -> null
+            }
+        }
     }
 
     private fun fetchReleasesFromWeb(repo: String): ParsedReleases {
@@ -381,27 +483,7 @@ object UpdateController {
         }
 
         // Получаем прямую ссылку на APK и контрольную сумму SHA-256 со страницы вложений релиза
-        val assetsConn = (URL("https://github.com/$repo/releases/expanded_assets/${newest.tag}").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            setRequestProperty("User-Agent", USER_AGENT)
-        }
-        val assetsHtml = try {
-            check(assetsConn.responseCode in 200..299) { "HTTP ${assetsConn.responseCode}" }
-            assetsConn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            assetsConn.disconnect()
-        }
-
-        val apkPath = Regex("href=\"(/[^\"]+/releases/download/[^\"]+\\.apk)\"", RegexOption.IGNORE_CASE)
-            .find(assetsHtml)?.groupValues?.get(1)
-            ?: error("В релизе ${newest.tag} не найден APK")
-        val url = "https://github.com$apkPath"
-        check(url.startsWith("https://github.com/$repo/releases/download/")) { "Недопустимый адрес APK" }
-
-        // SHA-256 указывается рядом со ссылкой на первый APK-ассет в блоке expanded_assets
-        val shaMatch = Regex("sha256:([0-9a-fA-F]{64})").find(assetsHtml)?.groupValues?.get(1)
-        val sizeBytes = fetchContentLength(url)
+        val asset = fetchExpandedAsset(repo, newest.tag)
 
         val notes = entries
             .filter { Updater.isNewer(it.version, installedVersion) && !Updater.isNewer(it.version, newest.version) }
@@ -412,17 +494,34 @@ object UpdateController {
         return ParsedReleases(
             latestUpdate = ReleaseInfo(
                 version = newest.version,
-                apkUrl = url,
-                sizeBytes = sizeBytes,
-                sha256 = shaMatch,
+                apkUrl = asset.url,
+                sizeBytes = asset.sizeBytes,
+                sha256 = asset.sha256,
                 notes = notes,
             ),
             changelog = changelogEntries.ifEmpty { builtInChangelog },
         )
     }
 
-    private fun decodeHtml(raw: String): String =
-        Html.fromHtml(raw, Html.FROM_HTML_MODE_LEGACY).toString()
+    /** Чистый Kotlin-декодер XML/HTML-сущностей (без особенностей TagSoup / android.text.Html). */
+    private fun decodeHtml(raw: String): String {
+        val numeric = Regex("&#(x?[0-9a-fA-F]+);").replace(raw) { m ->
+            val v = m.groupValues[1]
+            val code = if (v.startsWith("x", ignoreCase = true)) {
+                v.substring(1).toIntOrNull(16)
+            } else {
+                v.toIntOrNull(10)
+            }
+            if (code != null && code in 1..0x10FFFF) String(Character.toChars(code)) else m.value
+        }
+        return numeric
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+    }
 
     private fun fetchContentLength(url: String): Long = runCatching {
         var conn = (URL(url).openConnection() as HttpURLConnection).apply {

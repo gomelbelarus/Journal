@@ -93,7 +93,7 @@ fun SettingsScreen(
     var showAboutDialog by remember { mutableStateOf(false) }
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
-    val showNotice = updateState == UpdateState.UpToDate || updateState == UpdateState.CheckError
+    val showNotice = updateState is UpdateState.UpToDate || updateState is UpdateState.CheckError
 
     Scaffold(
         modifier = modifier

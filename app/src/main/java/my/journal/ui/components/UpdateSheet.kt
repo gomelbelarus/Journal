@@ -92,7 +92,7 @@ fun UpdateCheckNotice(
 
     val message = when (state) {
         UpdateState.UpToDate -> upToDateText
-        UpdateState.CheckError -> errorText
+        is UpdateState.CheckError -> if (state.detail.isNullOrBlank()) errorText else "$errorText · ${state.detail}"
         else -> null
     }
     var last by remember { mutableStateOf(message) }
@@ -136,9 +136,9 @@ fun UpdateSheetHost() {
                 delay(2600L)
                 UpdateController.clearNotice()
             }
-            UpdateState.CheckError -> {
+            is UpdateState.CheckError -> {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                delay(2600L)
+                delay(3200L)
                 UpdateController.clearNotice()
             }
             is UpdateState.Available -> haptic.performHapticFeedback(HapticFeedbackType.LongPress)

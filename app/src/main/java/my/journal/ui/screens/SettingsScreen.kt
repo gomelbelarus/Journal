@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -59,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -66,16 +68,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import my.journal.R
 import my.journal.data.AppSettings
 import my.journal.data.ThemeMode
 import my.journal.tile.JournalTileService
+import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.GrafikAboutDialog
 import my.journal.ui.components.UpdateCheckNotice
 import my.journal.ui.components.WavyProgressBar
 import my.journal.ui.components.rememberHaptics
+import my.journal.ui.theme.LocalUiScale
 import my.journal.update.UpdateController
 import my.journal.update.UpdateState
 
@@ -89,6 +92,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
+    val s = LocalUiScale.current
     var showTileInstructions by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     val updateState by UpdateController.state.collectAsState()
@@ -101,11 +105,13 @@ fun SettingsScreen(
             .safeDrawingPadding(),
         topBar = {
             TopAppBar(
+                expandedHeight = s.dp(52f),
                 title = {
-                    Text(
+                    AutoScaledText(
                         text = "Настройки",
                         style = MaterialTheme.typography.titleLarge,
                         textAlign = TextAlign.Start,
+                        maxLines = 1,
                     )
                 },
                 navigationIcon = {
@@ -113,6 +119,7 @@ fun SettingsScreen(
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_back),
                             contentDescription = "НАЗАД",
+                            modifier = Modifier.size(s.dp(22f)),
                         )
                     }
                 },
@@ -123,6 +130,8 @@ fun SettingsScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
+        // Компактная вёрстка: все 5 блоков помещаются на обычном телефоне без прокрутки
+        // (verticalScroll сохранён как резерв для маленьких экранов и крупного системного шрифта).
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -134,14 +143,14 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(horizontal = s.dp(16f), vertical = s.dp(6f)),
+                verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
             ) {
                 // Тема оформления: 3 темы (Системная, Светлая, Тёмная — без AMOLED) + динамические цвета
                 SettingsCard(title = "Тема оформления") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
                     ) {
                         ThemeMode.entries.forEach { mode ->
                             ThemeChoiceTile(
@@ -158,7 +167,7 @@ fun SettingsScreen(
 
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant,
-                        modifier = Modifier.padding(vertical = 2.dp),
+                        modifier = Modifier.padding(vertical = s.dp(1f)),
                     )
 
                     SwitchRow(
@@ -197,19 +206,21 @@ fun SettingsScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(16.dp),
+                            .heightIn(min = s.dp(44f)),
+                        contentPadding = PaddingValues(horizontal = s.dp(14f), vertical = s.dp(8f)),
+                        shape = RoundedCornerShape(s.dp(14f)),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_tile_add),
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(s.dp(18f)),
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
+                        Spacer(modifier = Modifier.width(s.dp(8f)))
+                        AutoScaledText(
                             text = "ДОБАВИТЬ ПЛИТКУ В ШТОРКУ",
                             style = MaterialTheme.typography.labelLarge,
                             textAlign = TextAlign.Center,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -220,8 +231,8 @@ fun SettingsScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 20.dp)
-                                .padding(bottom = 8.dp),
+                                .heightIn(min = s.dp(18f))
+                                .padding(bottom = s.dp(4f)),
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             if (checking) {
@@ -244,65 +255,68 @@ fun SettingsScreen(
                         enabled = !checking,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(16.dp),
+                            .heightIn(min = s.dp(44f)),
+                        contentPadding = PaddingValues(horizontal = s.dp(14f), vertical = s.dp(8f)),
+                        shape = RoundedCornerShape(s.dp(14f)),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_update),
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(s.dp(18f)),
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
+                        Spacer(modifier = Modifier.width(s.dp(8f)))
+                        AutoScaledText(
                             text = stringResource(R.string.update_check_btn),
                             style = MaterialTheme.typography.labelLarge,
                             textAlign = TextAlign.Center,
+                            maxLines = 1,
                         )
                     }
                 }
 
-                // Пункт «О приложении» — заголовок по левому краю карточки, открывает копию окна из Grafik
+                // Пункт «О приложении» — заголовок по левому краю карточки, открывает окно в стиле Grafik
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(s.dp(20f)),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 60.dp)
-                            .clip(RoundedCornerShape(24.dp))
+                            .heightIn(min = s.dp(50f))
+                            .clip(RoundedCornerShape(s.dp(20f)))
                             .clickable(role = Role.Button) {
                                 haptics.tap()
                                 showAboutDialog = true
                             }
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                            .padding(horizontal = s.dp(16f), vertical = s.dp(10f)),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_info),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(s.dp(20f)),
                         )
-                        Text(
+                        AutoScaledText(
                             text = stringResource(R.string.about_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Start,
+                            maxLines = 1,
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
                             painter = painterResource(R.drawable.ic_chevron_right),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(s.dp(20f)),
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(s.dp(4f)))
             }
         }
     }
@@ -314,10 +328,13 @@ fun SettingsScreen(
                 showTileInstructions = false
             },
             title = {
-                Text(text = "Добавление в шторку")
+                AutoScaledText(text = "Добавление в шторку", style = MaterialTheme.typography.titleLarge)
             },
             text = {
-                Text(text = "Опустите шторку уведомлений дважды, нажмите кнопку редактирования (карандаш) и перетащите плитку «Журнал» в активную область.")
+                Text(
+                    text = "Опустите шторку уведомлений дважды, нажмите кнопку редактирования (карандаш) и перетащите плитку «Журнал» в активную область.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             },
             confirmButton = {
                 TextButton(
@@ -326,7 +343,7 @@ fun SettingsScreen(
                         showTileInstructions = false
                     },
                 ) {
-                    Text("ПОНЯТНО")
+                    AutoScaledText("ПОНЯТНО", style = MaterialTheme.typography.labelLarge)
                 }
             },
         )
@@ -344,6 +361,7 @@ private fun ThemeChoiceTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val s = LocalUiScale.current
     val scheme = MaterialTheme.colorScheme
     val background = when (mode) {
         ThemeMode.SYSTEM -> scheme.surfaceContainerLowest
@@ -360,7 +378,7 @@ private fun ThemeChoiceTile(
         label = "theme_border",
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (selected) 2.5.dp else 1.dp,
+        targetValue = if (selected) 2.2.dp else 1.dp,
         label = "theme_border_w",
     )
     val dotColor by animateColorAsState(
@@ -371,7 +389,7 @@ private fun ThemeChoiceTile(
     Surface(
         color = background,
         contentColor = foreground,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(s.dp(15f)),
         border = BorderStroke(borderWidth, borderColor),
         modifier = modifier,
     ) {
@@ -379,14 +397,14 @@ private fun ThemeChoiceTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .padding(horizontal = s.dp(6f), vertical = s.dp(8f)),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(s.dp(5f)),
         ) {
             if (mode == ThemeMode.SYSTEM) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(s.dp(3f)),
                 ) {
                     ThemePreviewBox(Color.White, Color(0xFF1B1B1F), Modifier.weight(1f))
                     ThemePreviewBox(Color(0xFF1B1B1F), Color(0xFFE5E2E6), Modifier.weight(1f))
@@ -395,19 +413,18 @@ private fun ThemeChoiceTile(
                 ThemePreviewBox(background, foreground, Modifier.fillMaxWidth())
             }
 
-            Text(
+            AutoScaledText(
                 text = mode.label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = foreground,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
 
             Box(
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(s.dp(15f))
                     .background(dotColor, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -420,7 +437,7 @@ private fun ThemeChoiceTile(
                         painter = painterResource(R.drawable.ic_check),
                         contentDescription = null,
                         tint = scheme.onPrimary,
-                        modifier = Modifier.size(12.dp),
+                        modifier = Modifier.size(s.dp(10f)),
                     )
                 }
             }
@@ -434,18 +451,20 @@ private fun ThemePreviewBox(
     fg: Color,
     modifier: Modifier = Modifier,
 ) {
+    val s = LocalUiScale.current
     Box(
         modifier = modifier
-            .height(42.dp)
-            .background(bg, RoundedCornerShape(10.dp))
-            .border(1.dp, fg.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
+            .height(s.dp(30f))
+            .background(bg, RoundedCornerShape(s.dp(8f)))
+            .border(1.dp, fg.copy(alpha = 0.16f), RoundedCornerShape(s.dp(8f))),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        AutoScaledText(
             text = "Aa",
             color = fg,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             textAlign = TextAlign.Center,
+            maxLines = 1,
         )
     }
 }
@@ -455,21 +474,23 @@ private fun SettingsCard(
     title: String,
     content: @Composable () -> Unit,
 ) {
+    val s = LocalUiScale.current
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(s.dp(20f)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = s.dp(16f), vertical = s.dp(12f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
             horizontalAlignment = Alignment.Start,
         ) {
-            Text(
+            AutoScaledText(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Start,
+                maxLines = 1,
                 modifier = Modifier.fillMaxWidth(),
             )
             content()
@@ -484,6 +505,7 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val s = LocalUiScale.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -492,26 +514,29 @@ private fun SwitchRow(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(end = s.dp(10f)),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
             horizontalAlignment = Alignment.Start,
         ) {
-            Text(
+            AutoScaledText(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Start,
+                maxLines = 1,
             )
-            Text(
+            AutoScaledText(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Start,
+                maxLines = 2,
             )
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            modifier = Modifier.scale((0.88f * s.layout).coerceIn(0.80f, 1.04f)),
         )
     }
 }

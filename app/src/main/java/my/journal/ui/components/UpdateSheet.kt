@@ -326,29 +326,29 @@ private fun UpdateSheet(
                             onClick = onDownload,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 54.dp),
+                                .heightIn(min = 52.dp),
                             shape = RoundedCornerShape(18.dp),
                         ) {
-                            Text("ОБНОВИТЬ", style = MaterialTheme.typography.labelLarge)
+                            AutoScaledText("ОБНОВИТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton(
                                 onClick = { close(onIgnore) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 48.dp),
+                                    .heightIn(min = 46.dp),
                                 shape = RoundedCornerShape(18.dp),
                             ) {
-                                Text("ИГНОРИРОВАТЬ", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                AutoScaledText("ИГНОРИРОВАТЬ", style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
                             }
                             OutlinedButton(
                                 onClick = { close(onDismiss) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 48.dp),
+                                    .heightIn(min = 46.dp),
                                 shape = RoundedCornerShape(18.dp),
                             ) {
-                                Text("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                AutoScaledText("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -397,10 +397,10 @@ private fun UpdateSheet(
                         onClick = onCancel,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 54.dp),
+                            .heightIn(min = 52.dp),
                         shape = RoundedCornerShape(18.dp),
                     ) {
-                        Text("ОТМЕНА", style = MaterialTheme.typography.labelLarge)
+                        AutoScaledText("ОТМЕНА", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
                 }
 
@@ -410,19 +410,19 @@ private fun UpdateSheet(
                         onClick = onInstall,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 54.dp),
+                            .heightIn(min = 52.dp),
                         shape = RoundedCornerShape(18.dp),
                     ) {
-                        Text("УСТАНОВИТЬ", style = MaterialTheme.typography.labelLarge)
+                        AutoScaledText("УСТАНОВИТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
                     OutlinedButton(
                         onClick = { close(onDismiss) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp),
+                            .heightIn(min = 46.dp),
                         shape = RoundedCornerShape(18.dp),
                     ) {
-                        Text("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge)
+                        AutoScaledText("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
                 }
 
@@ -437,19 +437,19 @@ private fun UpdateSheet(
                         onClick = onDownload,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 54.dp),
+                            .heightIn(min = 52.dp),
                         shape = RoundedCornerShape(18.dp),
                     ) {
-                        Text("ПОВТОРИТЬ", style = MaterialTheme.typography.labelLarge)
+                        AutoScaledText("ПОВТОРИТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
                     OutlinedButton(
                         onClick = { close(onDismiss) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp),
+                            .heightIn(min = 46.dp),
                         shape = RoundedCornerShape(18.dp),
                     ) {
-                        Text("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge)
+                        AutoScaledText("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
                 }
 
@@ -561,7 +561,7 @@ fun ChangelogSheet(
                     .heightIn(min = 50.dp),
                 shape = RoundedCornerShape(18.dp),
             ) {
-                Text("ЗАКРЫТЬ", style = MaterialTheme.typography.labelLarge)
+                AutoScaledText("ЗАКРЫТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
             }
         }
     }

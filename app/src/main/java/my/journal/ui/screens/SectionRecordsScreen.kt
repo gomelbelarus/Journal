@@ -85,7 +85,9 @@ import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
 import my.journal.model.SectionMeta
+import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.rememberHaptics
+import my.journal.ui.theme.LocalUiScale
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -109,6 +111,7 @@ fun SectionRecordsScreen(
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
+    val s = LocalUiScale.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -151,12 +154,12 @@ fun SectionRecordsScreen(
             .safeDrawingPadding(),
         topBar = {
             TopAppBar(
+                expandedHeight = s.dp(54f),
                 title = {
-                    Text(
+                    AutoScaledText(
                         text = stringResource(meta.titleRes).uppercase(),
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Start,
                     )
                 },
@@ -187,14 +190,14 @@ fun SectionRecordsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        .padding(horizontal = s.dp(18f), vertical = s.dp(12f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 600.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
                     ) {
                         OutlinedButton(
                             onClick = {
@@ -204,20 +207,20 @@ fun SectionRecordsScreen(
                             enabled = items.isNotEmpty(),
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 58.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                .heightIn(min = s.dp(52f)),
+                            shape = RoundedCornerShape(s.dp(16f)),
+                            contentPadding = PaddingValues(horizontal = s.dp(10f), vertical = s.dp(8f)),
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_delete),
                                 contentDescription = null,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size(s.dp(18f)),
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
+                            Spacer(modifier = Modifier.width(s.dp(6f)))
+                            AutoScaledText(
                                 text = stringResource(R.string.btn_clear_all),
                                 style = MaterialTheme.typography.labelLarge,
-                                maxLines = 2,
+                                maxLines = 1,
                                 textAlign = TextAlign.Center,
                             )
                         }
@@ -228,20 +231,20 @@ fun SectionRecordsScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 58.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                .heightIn(min = s.dp(52f)),
+                            shape = RoundedCornerShape(s.dp(16f)),
+                            contentPadding = PaddingValues(horizontal = s.dp(10f), vertical = s.dp(8f)),
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_add),
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(s.dp(19f)),
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
+                            Spacer(modifier = Modifier.width(s.dp(6f)))
+                            AutoScaledText(
                                 text = stringResource(R.string.btn_add_record),
                                 style = MaterialTheme.typography.labelLarge,
-                                maxLines = 2,
+                                maxLines = 1,
                                 textAlign = TextAlign.Center,
                             )
                         }
@@ -618,7 +621,7 @@ private fun AddRecordDialog(
                             .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(16.dp),
                     ) {
-                        Text("ОТМЕНА", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        AutoScaledText("ОТМЕНА", style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
                     }
                     Button(
                         onClick = {
@@ -631,7 +634,7 @@ private fun AddRecordDialog(
                             .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(16.dp),
                     ) {
-                        Text("ДОБАВИТЬ", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        AutoScaledText("ДОБАВИТЬ", style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -699,7 +702,7 @@ private fun ClearAllDialog(
                             .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(16.dp),
                     ) {
-                        Text("ОТМЕНА", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        AutoScaledText("ОТМЕНА", style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
                     }
                     Button(
                         onClick = onConfirm,
@@ -712,7 +715,7 @@ private fun ClearAllDialog(
                             .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(16.dp),
                     ) {
-                        Text("ОЧИСТИТЬ", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        AutoScaledText("ОЧИСТИТЬ", style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
                     }
                 }
             }

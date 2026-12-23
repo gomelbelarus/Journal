@@ -7,6 +7,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import my.journal.data.ThemeMode
@@ -78,9 +79,12 @@ fun JournalTheme(
         if (useDark) FallbackDarkColorScheme else FallbackLightColorScheme
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = JournalTypography,
-        content = content,
-    )
+    val uiScale = rememberUiScale()
+    CompositionLocalProvider(LocalUiScale provides uiScale) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = scaledTypography(uiScale.font),
+            content = content,
+        )
+    }
 }

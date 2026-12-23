@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import my.journal.BuildConfig
 import my.journal.R
+import my.journal.ui.theme.LocalUiScale
 
 /**
  * Окно «О ПРИЛОЖЕНИИ» (по оформлению Grafik, без кнопки «ПОДДЕРЖАТЬ ПРОЕКТ»):
@@ -52,6 +53,7 @@ fun GrafikAboutDialog(
     onDismiss: () -> Unit,
 ) {
     val haptics = rememberHaptics()
+    val s = LocalUiScale.current
 
     val infiniteTransition = rememberInfiniteTransition(label = "about_anim")
     val ringRotation by infiniteTransition.animateFloat(
@@ -66,7 +68,7 @@ fun GrafikAboutDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(s.dp(28f)),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp,
             modifier = Modifier
@@ -77,23 +79,23 @@ fun GrafikAboutDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                    .padding(horizontal = s.dp(22f), vertical = s.dp(22f)),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
+                AutoScaledText(
                     text = "О ПРИЛОЖЕНИИ",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
                 )
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(s.dp(20f)))
 
                 // Анимированная аватарка разработчика (из Grafik)
                 Box(
-                    modifier = Modifier.size(132.dp),
+                    modifier = Modifier.size(s.dp(128f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
@@ -101,46 +103,48 @@ fun GrafikAboutDialog(
                         contentDescription = null,
                         colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                         modifier = Modifier
-                            .size(132.dp)
+                            .size(s.dp(128f))
                             .graphicsLayer { rotationZ = ringRotation },
                     )
                     Image(
                         painter = painterResource(R.drawable.dev_avatar_body),
                         contentDescription = "Alexey L",
-                        modifier = Modifier.size(112.dp),
+                        modifier = Modifier.size(s.dp(108f)),
                     )
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(s.dp(16f)))
 
-                Text(
+                AutoScaledText(
                     text = "Alexey L",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(s.dp(4f)))
 
-                Text(
+                AutoScaledText(
                     text = "РАЗРАБОТЧИК",
                     style = MaterialTheme.typography.labelMedium,
-                    letterSpacing = 1.4.sp,
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(s.dp(8f)))
 
-                Text(
+                AutoScaledText(
                     text = "${stringResource(R.string.app_name)} · ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(s.dp(18f)))
 
                 TextButton(
                     onClick = {
@@ -149,11 +153,13 @@ fun GrafikAboutDialog(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = s.dp(46f)),
                 ) {
-                    Text(
+                    AutoScaledText(
                         text = "ЗАКРЫТЬ",
                         style = MaterialTheme.typography.labelLarge,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
                     )
                 }
             }

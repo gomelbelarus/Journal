@@ -57,10 +57,12 @@ import my.journal.model.AppScreen
 import my.journal.model.MainSections
 import my.journal.model.ShiftInfo
 import my.journal.model.ShiftSchedule
+import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.OpposingTrafficAnimation
 import my.journal.ui.components.UpdateCheckNotice
 import my.journal.ui.components.WavyProgressBar
 import my.journal.ui.components.rememberHaptics
+import my.journal.ui.theme.LocalUiScale
 import my.journal.update.UpdateController
 import my.journal.update.UpdateState
 
@@ -125,6 +127,7 @@ private fun PortraitPhoneLayout(
     onShare: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
+    val s = LocalUiScale.current
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
 
@@ -138,27 +141,28 @@ private fun PortraitPhoneLayout(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = s.dp(18f), vertical = s.dp(14f)),
             horizontalAlignment = Alignment.Start,
         ) {
             // Заголовок выровнен по левому краю карточек с небольшим оптическим отступом от скруглённого угла
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .padding(horizontal = s.dp(4f), vertical = s.dp(2f)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                AutoScaledText(
                     text = stringResource(R.string.app_name).uppercase(),
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Start,
+                    maxLines = 1,
                 )
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 16.dp),
+                        .padding(start = s.dp(16f)),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     androidx.compose.animation.AnimatedVisibility(
@@ -175,14 +179,15 @@ private fun PortraitPhoneLayout(
                     UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
                 }
             }
-            Text(
+            AutoScaledText(
                 text = stringResource(R.string.app_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Start,
+                maxLines = 1,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 4.dp, end = 4.dp, bottom = 14.dp),
+                    .padding(start = s.dp(4f), end = s.dp(4f), bottom = s.dp(12f)),
             )
 
             // Текущая дата и название смены (между заголовком и анимацией)
@@ -192,27 +197,27 @@ private fun PortraitPhoneLayout(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(s.dp(10f)))
 
             // Верхняя анимация: полувагоны и грузовые машины во встречных полосах (вид сверху)
             AnimationHeroCard(
                 animationsEnabled = animationsEnabled,
-                height = 184.dp,
+                height = s.dp(180f),
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(s.dp(16f)))
 
             // Основной блок кнопок — строго по левому и правому краям карточек
             ButtonsStack(
-                buttonMinHeight = 58.dp,
-                spacing = 12.dp,
+                buttonMinHeight = s.dp(54f),
+                spacing = s.dp(10f),
                 onNavigate = onNavigate,
                 onShare = onShare,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(s.dp(6f)))
         }
     }
 }
@@ -226,12 +231,13 @@ private fun LandscapeOrTabletLayout(
     onNavigate: (AppScreen) -> Unit,
     onShare: () -> Unit,
 ) {
-    val horizontalPad = if (isExpandedTablet) 32.dp else 20.dp
-    val verticalPad = if (isCompactHeight) 10.dp else 20.dp
-    val paneGap = if (isExpandedTablet) 32.dp else 20.dp
-    val buttonHeight = if (isCompactHeight) 46.dp else 58.dp
-    val buttonSpacing = if (isCompactHeight) 8.dp else 12.dp
-    val animationHeight = if (isCompactHeight) 140.dp else 212.dp
+    val s = LocalUiScale.current
+    val horizontalPad = if (isExpandedTablet) s.dp(28f) else s.dp(18f)
+    val verticalPad = if (isCompactHeight) s.dp(10f) else s.dp(18f)
+    val paneGap = if (isExpandedTablet) s.dp(28f) else s.dp(18f)
+    val buttonHeight = if (isCompactHeight) s.dp(46f) else s.dp(54f)
+    val buttonSpacing = if (isCompactHeight) s.dp(8f) else s.dp(11f)
+    val animationHeight = if (isCompactHeight) s.dp(140f) else s.dp(196f)
 
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
@@ -259,12 +265,13 @@ private fun LandscapeOrTabletLayout(
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                AutoScaledText(
                     text = stringResource(R.string.app_name).uppercase(),
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Start,
+                    maxLines = 1,
                 )
                 Box(
                     modifier = Modifier
@@ -278,11 +285,12 @@ private fun LandscapeOrTabletLayout(
                     UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
                 }
             }
-            Text(
+            AutoScaledText(
                 text = stringResource(R.string.app_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Start,
+                maxLines = 1,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 460.dp)
@@ -336,34 +344,34 @@ private fun DateAndShiftCard(
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val s = LocalUiScale.current
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(s.dp(20f)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = if (compact) 10.dp else 14.dp),
+                .padding(horizontal = s.dp(16f), vertical = if (compact) s.dp(9f) else s.dp(12f)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 12.dp),
+                    .padding(end = s.dp(10f)),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 horizontalAlignment = Alignment.Start,
             ) {
-                Text(
+                AutoScaledText(
                     text = shiftInfo.dateLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Start,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                Text(
+                AutoScaledText(
                     text = shiftInfo.periodLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
@@ -372,16 +380,16 @@ private fun DateAndShiftCard(
                 )
             }
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(s.dp(14f)),
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
-                Text(
+                AutoScaledText(
                     text = shiftInfo.shiftTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = s.dp(12f), vertical = s.dp(6f)),
                 )
             }
         }
@@ -471,11 +479,12 @@ private fun SectionActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val s = LocalUiScale.current
     FilledTonalButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = minHeight),
-        shape = RoundedCornerShape(20.dp),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        shape = RoundedCornerShape(s.dp(20f)),
+        contentPadding = PaddingValues(horizontal = s.dp(16f), vertical = s.dp(10f)),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -484,15 +493,14 @@ private fun SectionActionButton(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(s.dp(20f)),
         )
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
+        Spacer(modifier = Modifier.width(s.dp(10f)))
+        AutoScaledText(
             text = text,
             style = MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
         )
     }
 }
@@ -505,24 +513,24 @@ private fun SecondaryActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val s = LocalUiScale.current
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = minHeight),
-        shape = RoundedCornerShape(20.dp),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(s.dp(20f)),
+        contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = s.dp(9f)),
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(s.dp(18f)),
         )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
+        Spacer(modifier = Modifier.width(s.dp(7f)))
+        AutoScaledText(
             text = text,
             style = MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.Center,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

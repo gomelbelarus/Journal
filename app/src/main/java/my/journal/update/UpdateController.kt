@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.text.Html
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -94,6 +95,14 @@ object UpdateController {
 
     /** Встроенный журнал текущей сборки (резерв, если GitHub недоступен или релизы ещё не опубликованы). */
     val builtInChangelog: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "1.2.1",
+            title = "1.2.1 (5)",
+            date = "2026-12-23",
+            notes = listOf(
+                "исправлена проверка обновлений при лимите github api (http 403): добавлено чтение ленты релизов releases.atom и expanded_assets без ограничений api",
+            ),
+        ),
         ChangelogEntry(
             version = "1.2.0",
             title = "1.2.0 (4)",
@@ -293,6 +302,157 @@ object UpdateController {
     private suspend fun fetchReleases(): ParsedReleases = withContext(Dispatchers.IO) {
         val repo = Updater.repo
         check(repo.contains('/')) { "Репозиторий обновлений не настроен" }
+        // Сначала читаем releases.atom + expanded_assets (нет лимита 60 req/hr GitHub REST API на общих/мобильных IP).
+        // При любой ошибке переходим на GitHub REST API как на резервный источник.
+        val fromWeb = runCatching { fetchReleasesFromWeb(repo) }.getOrNull()
+        if (fromWeb != null) return@withContext fromWeb
+        fetchReleasesFromApi(repo)
+    }
+
+    private fun fetchReleasesFromWeb(repo: String): ParsedReleases {
+        val atomConn = (URL("https://github.com/$repo/releases.atom").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        val atom = try {
+            if (atomConn.responseCode == 404) return ParsedReleases(null, builtInChangelog)
+            check(atomConn.responseCode in 200..299) { "HTTP ${atomConn.responseCode}" }
+            atomConn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            atomConn.disconnect()
+        }
+
+        val entryRegex = Regex("<entry>(.*?)</entry>", setOf(RegexOption.DOT_MATCHES_ALL))
+        val tagRegex = Regex("""/releases/tag/([^"&<]+)""")
+        val titleRegex = Regex("<title>(.*?)</title>", setOf(RegexOption.DOT_MATCHES_ALL))
+        val updatedRegex = Regex("<updated>(.*?)</updated>")
+        val contentRegex = Regex("<content[^>]*>(.*?)</content>", setOf(RegexOption.DOT_MATCHES_ALL))
+        val liRegex = Regex("<li[^>]*>(.*?)</li>", setOf(RegexOption.DOT_MATCHES_ALL))
+
+        data class AtomRel(
+            val tag: String,
+            val version: String,
+            val title: String,
+            val date: String,
+            val notes: List<String>,
+        )
+
+        val entries = entryRegex.findAll(atom).mapNotNull { m ->
+            val block = m.groupValues[1]
+            val tag = tagRegex.find(block)?.groupValues?.get(1)?.trim() ?: return@mapNotNull null
+            val version = tag.removePrefix("v").removePrefix("V")
+            val rawTitle = titleRegex.find(block)?.groupValues?.get(1)?.let { decodeHtml(it).trim() }.orEmpty()
+            val title = rawTitle.ifBlank { version }
+            val date = updatedRegex.find(block)?.groupValues?.get(1)?.take(10).orEmpty()
+            val rawContent = contentRegex.find(block)?.groupValues?.get(1)?.let { decodeHtml(it) }.orEmpty()
+            val liNotes = liRegex.findAll(rawContent)
+                .map { decodeHtml(it.groupValues[1]).replace(Regex("<[^>]+>"), "").trim() }
+                .filter { it.isNotEmpty() }
+                .toList()
+            val notes = liNotes.ifEmpty {
+                Updater.parseChanges(decodeHtml(rawContent.replace(Regex("<[^>]+>"), "\n")))
+            }
+            AtomRel(tag, version, title, date, notes)
+        }.toList()
+
+        check(entries.isNotEmpty()) { "Пустая лента релизов" }
+
+        val changelogEntries = entries
+            .sortedWith { a, b ->
+                when {
+                    Updater.isNewer(a.version, b.version) -> -1
+                    a.version == b.version -> 0
+                    else -> 1
+                }
+            }
+            .map { ChangelogEntry(it.version, it.title, it.date, it.notes) }
+
+        val newest = entries.maxWithOrNull { a, b ->
+            when {
+                Updater.isNewer(a.version, b.version) -> 1
+                a.version == b.version -> 0
+                else -> -1
+            }
+        } ?: return ParsedReleases(null, changelogEntries.ifEmpty { builtInChangelog })
+
+        if (!Updater.isNewer(newest.version, installedVersion)) {
+            return ParsedReleases(null, changelogEntries.ifEmpty { builtInChangelog })
+        }
+
+        // Получаем прямую ссылку на APK и контрольную сумму SHA-256 со страницы вложений релиза
+        val assetsConn = (URL("https://github.com/$repo/releases/expanded_assets/${newest.tag}").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        val assetsHtml = try {
+            check(assetsConn.responseCode in 200..299) { "HTTP ${assetsConn.responseCode}" }
+            assetsConn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            assetsConn.disconnect()
+        }
+
+        val apkPath = Regex("href=\"(/[^\"]+/releases/download/[^\"]+\\.apk)\"", RegexOption.IGNORE_CASE)
+            .find(assetsHtml)?.groupValues?.get(1)
+            ?: error("В релизе ${newest.tag} не найден APK")
+        val url = "https://github.com$apkPath"
+        check(url.startsWith("https://github.com/$repo/releases/download/")) { "Недопустимый адрес APK" }
+
+        // SHA-256 указывается рядом со ссылкой на первый APK-ассет в блоке expanded_assets
+        val shaMatch = Regex("sha256:([0-9a-fA-F]{64})").find(assetsHtml)?.groupValues?.get(1)
+        val sizeBytes = fetchContentLength(url)
+
+        val notes = entries
+            .filter { Updater.isNewer(it.version, installedVersion) && !Updater.isNewer(it.version, newest.version) }
+            .sortedWith { a, b -> if (Updater.isNewer(a.version, b.version)) -1 else 1 }
+            .flatMap { it.notes }
+            .distinctBy { it.lowercase().trimEnd('.', ';', ' ') }
+
+        return ParsedReleases(
+            latestUpdate = ReleaseInfo(
+                version = newest.version,
+                apkUrl = url,
+                sizeBytes = sizeBytes,
+                sha256 = shaMatch,
+                notes = notes,
+            ),
+            changelog = changelogEntries.ifEmpty { builtInChangelog },
+        )
+    }
+
+    private fun decodeHtml(raw: String): String =
+        Html.fromHtml(raw, Html.FROM_HTML_MODE_LEGACY).toString()
+
+    private fun fetchContentLength(url: String): Long = runCatching {
+        var conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "HEAD"
+            instanceFollowRedirects = true
+            connectTimeout = 8_000
+            readTimeout = 8_000
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        try {
+            var redirects = 0
+            while (conn.responseCode in 300..399 && redirects < 5) {
+                val loc = conn.getHeaderField("Location") ?: break
+                conn.disconnect()
+                conn = (URL(loc).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "HEAD"
+                    instanceFollowRedirects = true
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    setRequestProperty("User-Agent", USER_AGENT)
+                }
+                redirects++
+            }
+            conn.contentLengthLong.coerceAtLeast(0L)
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrDefault(0L)
+
+    private fun fetchReleasesFromApi(repo: String): ParsedReleases {
         val conn = (URL("https://api.github.com/repos/$repo/releases?per_page=50").openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 10_000
@@ -301,7 +461,7 @@ object UpdateController {
         }
         try {
             if (conn.responseCode == 404) {
-                return@withContext ParsedReleases(null, builtInChangelog)
+                return ParsedReleases(null, builtInChangelog)
             }
             check(conn.responseCode in 200..299) { "HTTP ${conn.responseCode}" }
             val arr = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
@@ -355,7 +515,7 @@ object UpdateController {
                 }
 
             if (newest == null || !Updater.isNewer(newest.version, installedVersion)) {
-                return@withContext ParsedReleases(null, changelogEntries.ifEmpty { builtInChangelog })
+                return ParsedReleases(null, changelogEntries.ifEmpty { builtInChangelog })
             }
 
             val apk = newest.apk!!
@@ -373,7 +533,7 @@ object UpdateController {
                 .takeIf { it.startsWith("sha256:") }
                 ?.removePrefix("sha256:")
 
-            ParsedReleases(
+            return ParsedReleases(
                 latestUpdate = ReleaseInfo(
                     version = newest.version,
                     apkUrl = url,

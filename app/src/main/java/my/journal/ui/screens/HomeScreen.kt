@@ -149,8 +149,9 @@ private fun PortraitPhoneLayout(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineMedium,
+                    text = stringResource(R.string.app_name).uppercase(),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Start,
                 )
@@ -176,7 +177,7 @@ private fun PortraitPhoneLayout(
             }
             Text(
                 text = stringResource(R.string.app_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Start,
                 modifier = Modifier
@@ -196,7 +197,7 @@ private fun PortraitPhoneLayout(
             // Верхняя анимация: полувагоны и грузовые машины во встречных полосах (вид сверху)
             AnimationHeroCard(
                 animationsEnabled = animationsEnabled,
-                height = 168.dp,
+                height = 184.dp,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -230,7 +231,7 @@ private fun LandscapeOrTabletLayout(
     val paneGap = if (isExpandedTablet) 32.dp else 20.dp
     val buttonHeight = if (isCompactHeight) 46.dp else 58.dp
     val buttonSpacing = if (isCompactHeight) 8.dp else 12.dp
-    val animationHeight = if (isCompactHeight) 132.dp else 200.dp
+    val animationHeight = if (isCompactHeight) 140.dp else 212.dp
 
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
@@ -259,8 +260,9 @@ private fun LandscapeOrTabletLayout(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineMedium,
+                    text = stringResource(R.string.app_name).uppercase(),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Start,
                 )
@@ -278,7 +280,7 @@ private fun LandscapeOrTabletLayout(
             }
             Text(
                 text = stringResource(R.string.app_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Start,
                 modifier = Modifier

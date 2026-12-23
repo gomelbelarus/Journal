@@ -99,6 +99,16 @@ object UpdateController {
     /** Встроенный журнал текущей сборки (резерв, если GitHub недоступен или релизы ещё не опубликованы). */
     val builtInChangelog: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "1.6",
+            title = "1.6 (9)",
+            date = "2026-12-23",
+            notes = listOf(
+                "заголовок главного экрана: «ЖУРНАЛ» крупными заглавными, подзаголовок «учета сырья и отгрузки готовой продукции» маленькими строчными",
+                "единый цвет Material Design 3 (primary/primaryContainer) для вагонов и машин",
+                "полувагоны стали заметно крупнее грузовых машин",
+            ),
+        ),
+        ChangelogEntry(
             version = "1.5",
             title = "1.5 (8)",
             date = "2026-12-23",

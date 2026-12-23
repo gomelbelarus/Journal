@@ -52,10 +52,10 @@ import kotlin.math.roundToInt
  * - сверху по ж/д пути неторопливо движется состав из полувагонов с биг-бэгами (3 в ширину × 12) влево (←);
  * - снизу по дороге медленно движутся бортовая фура (2 × 7 биг-бэгов) и 3-осный самосвал (2 × 4 биг-бэга) вправо (→).
  *
- * Иллюстрации окрашиваются динамически через duotone ColorMatrix в роли MaterialTheme.colorScheme
- * (`primary`/`primaryContainer` для вагонов, `tertiary`/`tertiaryContainer` для грузовиков),
+ * Иллюстрации окрашиваются динамически через единый duotone ColorMatrix в роли MaterialTheme.colorScheme
+ * (`primary`/`primaryContainer` для вагонов и грузовиков одновременно),
  * поэтому автоматически подстраиваются под обои Android 12+ и светлую/тёмную темы.
- * По нажатию с лёгкой вибрацией ненадолго ускоряются.
+ * Вагоны заметно крупнее машин. По нажатию с лёгкой вибрацией ненадолго ускоряются.
  */
 @Composable
 fun OpposingTrafficAnimation(
@@ -69,8 +69,8 @@ fun OpposingTrafficAnimation(
     val semiBmp = ImageBitmap.imageResource(R.drawable.sprite_semi_truck)
     val dumpBmp = ImageBitmap.imageResource(R.drawable.sprite_dump_truck)
 
-    // Двухтоновые фильтры Material Design 3 (динамически реагируют на обои и тему)
-    val railFilter = remember(scheme, isDark) {
+    // Единый двухтоновый фильтр Material Design 3 для вагонов и машин (подстраивается под обои и тему)
+    val vehicleFilter = remember(scheme, isDark) {
         val shadowTone = if (isDark) {
             lerp(scheme.primaryContainer, Color.Black, 0.22f)
         } else {
@@ -80,20 +80,6 @@ fun OpposingTrafficAnimation(
             scheme.onPrimaryContainer
         } else {
             scheme.primaryContainer
-        }
-        duotoneColorFilter(shadowTone, highlightTone)
-    }
-
-    val truckFilter = remember(scheme, isDark) {
-        val shadowTone = if (isDark) {
-            lerp(scheme.tertiaryContainer, Color.Black, 0.22f)
-        } else {
-            lerp(scheme.onTertiaryContainer, scheme.tertiary, 0.35f)
-        }
-        val highlightTone = if (isDark) {
-            scheme.onTertiaryContainer
-        } else {
-            scheme.tertiaryContainer
         }
         duotoneColorFilter(shadowTone, highlightTone)
     }
@@ -109,9 +95,9 @@ fun OpposingTrafficAnimation(
         ColorFilter.tint(Color.Black.copy(alpha = if (isDark) 0.40f else 0.16f), BlendMode.SrcIn)
     }
     val headlightColor = if (isDark) {
-        scheme.onTertiaryContainer.copy(alpha = 0.22f)
+        scheme.onPrimaryContainer.copy(alpha = 0.22f)
     } else {
-        scheme.tertiary.copy(alpha = 0.11f)
+        scheme.primary.copy(alpha = 0.11f)
     }
 
     var railPhase by remember { mutableFloatStateOf(0.18f) }
@@ -153,37 +139,42 @@ fun OpposingTrafficAnimation(
         if (w < 60f || h < 60f) return@Canvas
 
         val padX = (w * 0.015f).coerceIn(4f, 16f)
-        val divGap = (h * 0.15f).coerceIn(18f, 34f)
-        val laneH = ((h - divGap) / 2f).coerceAtLeast(24f)
-        val laneRadius = min(laneH * 0.24f, 18.dp.toPx())
-        val railCy = laneH / 2f
-        val divY = laneH + divGap / 2f
-        val roadCy = laneH + divGap + laneH / 2f
+        val divGap = (h * 0.14f).coerceIn(18f, 32f)
+        val availH = (h - divGap).coerceAtLeast(48f)
+        // Верхняя полоса шире нижней, чтобы полувагоны были заметно крупнее грузовых машин
+        val railLaneH = availH * 0.57f
+        val roadLaneH = availH * 0.43f
+        val railRadius = min(railLaneH * 0.22f, 18.dp.toPx())
+        val roadRadius = min(roadLaneH * 0.26f, 16.dp.toPx())
+        val railCy = railLaneH / 2f
+        val divY = railLaneH + divGap / 2f
+        val roadTop = railLaneH + divGap
+        val roadCy = roadTop + roadLaneH / 2f
         val strokeThin = 1.dp.toPx()
 
         // ---- 1. Верхняя полоса: ж/д путь + полувагоны с биг-бэгами (3 в ширину) влево (←) ----
         val railRect = RoundRect(
-            rect = Rect(padX, 0f, w - padX, laneH),
-            cornerRadius = CornerRadius(laneRadius, laneRadius),
+            rect = Rect(padX, 0f, w - padX, railLaneH),
+            cornerRadius = CornerRadius(railRadius, railRadius),
         )
         val railClip = Path().apply { addRoundRect(railRect) }
         drawRoundRect(
             color = laneBg,
             topLeft = Offset(padX, 0f),
-            size = Size(w - padX * 2f, laneH),
-            cornerRadius = CornerRadius(laneRadius, laneRadius),
+            size = Size(w - padX * 2f, railLaneH),
+            cornerRadius = CornerRadius(railRadius, railRadius),
         )
         clipPath(railClip) {
             drawRailBed(
                 left = padX,
                 right = w - padX,
                 cy = railCy,
-                laneH = laneH,
+                laneH = railLaneH,
                 sleeperColor = sleeperColor,
                 railColor = railMetalColor,
             )
 
-            val gH = laneH * 0.86f
+            val gH = railLaneH * 0.90f
             val gW = gH * (gondolaBmp.width.toFloat() / gondolaBmp.height.toFloat())
             // Минимальный зазор, чтобы автосцепки СА-3 визуально стыковались
             val pitch = (gW * 0.985f).coerceAtLeast(48f)
@@ -200,7 +191,7 @@ fun OpposingTrafficAnimation(
                     cy = railCy,
                     width = gW,
                     height = gH,
-                    colorFilter = railFilter,
+                    colorFilter = vehicleFilter,
                     shadowFilter = shadowFilter,
                     shadowOffset = Offset(shadowDx, shadowDy),
                 )
@@ -210,8 +201,8 @@ fun OpposingTrafficAnimation(
         drawRoundRect(
             color = laneBorder,
             topLeft = Offset(padX, 0f),
-            size = Size(w - padX * 2f, laneH),
-            cornerRadius = CornerRadius(laneRadius, laneRadius),
+            size = Size(w - padX * 2f, railLaneH),
+            cornerRadius = CornerRadius(railRadius, railRadius),
             style = Stroke(width = strokeThin),
         )
 
@@ -225,37 +216,37 @@ fun OpposingTrafficAnimation(
         )
 
         // ---- 3. Нижняя полоса: автодорога + фура (2×7) и самосвал (2×4) вправо (→) ----
-        val roadTop = laneH + divGap
         val roadRect = RoundRect(
-            rect = Rect(padX, roadTop, w - padX, roadTop + laneH),
-            cornerRadius = CornerRadius(laneRadius, laneRadius),
+            rect = Rect(padX, roadTop, w - padX, roadTop + roadLaneH),
+            cornerRadius = CornerRadius(roadRadius, roadRadius),
         )
         val roadClip = Path().apply { addRoundRect(roadRect) }
         drawRoundRect(
             color = laneBg,
             topLeft = Offset(padX, roadTop),
-            size = Size(w - padX * 2f, laneH),
-            cornerRadius = CornerRadius(laneRadius, laneRadius),
+            size = Size(w - padX * 2f, roadLaneH),
+            cornerRadius = CornerRadius(roadRadius, roadRadius),
         )
         clipPath(roadClip) {
             drawRoadSurface(
                 left = padX,
                 right = w - padX,
                 cy = roadCy,
-                laneH = laneH,
+                laneH = roadLaneH,
                 edgeColor = roadEdgeColor,
                 dashColor = dividerColor,
             )
 
-            val semiH = laneH * 0.80f
+            // Машины заметно компактнее вагонов (высота ~60% от высоты полувагона)
+            val semiH = roadLaneH * 0.72f
             val semiW = semiH * (semiBmp.width.toFloat() / semiBmp.height.toFloat())
-            val dumpH = laneH * 0.84f
+            val dumpH = roadLaneH * 0.76f
             val dumpW = dumpH * (dumpBmp.width.toFloat() / dumpBmp.height.toFloat())
-            val truckGap = (laneH * 0.92f).coerceAtLeast(36f)
+            val truckGap = (roadLaneH * 1.15f).coerceAtLeast(36f)
             val cycleW = (semiW + truckGap + dumpW + truckGap).coerceAtLeast(w + semiW)
             val shift = roadPhase * cycleW
             val shadowDx = 1.5.dp.toPx()
-            val shadowDy = 3.dp.toPx()
+            val shadowDy = 2.5.dp.toPx()
 
             var base = padX - cycleW + shift
             while (base < w - padX + cycleW) {
@@ -270,7 +261,7 @@ fun OpposingTrafficAnimation(
                         cy = roadCy,
                         width = semiW,
                         height = semiH,
-                        colorFilter = truckFilter,
+                        colorFilter = vehicleFilter,
                         shadowFilter = shadowFilter,
                         shadowOffset = Offset(shadowDx, shadowDy),
                     )
@@ -284,7 +275,7 @@ fun OpposingTrafficAnimation(
                         cy = roadCy,
                         width = dumpW,
                         height = dumpH,
-                        colorFilter = truckFilter,
+                        colorFilter = vehicleFilter,
                         shadowFilter = shadowFilter,
                         shadowOffset = Offset(shadowDx, shadowDy),
                     )
@@ -296,8 +287,8 @@ fun OpposingTrafficAnimation(
         drawRoundRect(
             color = laneBorder,
             topLeft = Offset(padX, roadTop),
-            size = Size(w - padX * 2f, laneH),
-            cornerRadius = CornerRadius(laneRadius, laneRadius),
+            size = Size(w - padX * 2f, roadLaneH),
+            cornerRadius = CornerRadius(roadRadius, roadRadius),
             style = Stroke(width = strokeThin),
         )
     }

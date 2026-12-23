@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Журнал</string>
-    <string name="app_subtitle">Учёт отгрузок и перемещений</string>
+    <string name="app_subtitle">учета сырья и отгрузки готовой продукции</string>
     <string name="tile_label">Журнал</string>
     <string name="tile_subtitle">Открыть</string>
 

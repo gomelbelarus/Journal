@@ -2,9 +2,11 @@ package my.journal.ui.screens
 
 import android.content.res.Configuration
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,20 +35,28 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import my.journal.R
 import my.journal.model.AppScreen
 import my.journal.model.MainSections
+import my.journal.model.ShiftInfo
+import my.journal.model.ShiftSchedule
 import my.journal.ui.components.OpposingTrafficAnimation
 import my.journal.ui.components.UpdateCheckNotice
 import my.journal.ui.components.WavyProgressBar
@@ -64,6 +74,15 @@ fun HomeScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+    // Живая текущая дата и смена (автообновление каждые 15 секунд для точного переключения в 07:30 / 19:30 / 00:00)
+    var shiftInfo by remember { mutableStateOf(ShiftSchedule.currentShift()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000L)
+            shiftInfo = ShiftSchedule.currentShift()
+        }
+    }
+
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -80,6 +99,7 @@ fun HomeScreen(
             if (useTwoPane) {
                 LandscapeOrTabletLayout(
                     animationsEnabled = animationsEnabled,
+                    shiftInfo = shiftInfo,
                     isCompactHeight = isCompactHeight,
                     isExpandedTablet = isExpandedTablet,
                     onNavigate = onNavigate,
@@ -88,6 +108,7 @@ fun HomeScreen(
             } else {
                 PortraitPhoneLayout(
                     animationsEnabled = animationsEnabled,
+                    shiftInfo = shiftInfo,
                     onNavigate = onNavigate,
                     onShare = onShare,
                 )
@@ -99,6 +120,7 @@ fun HomeScreen(
 @Composable
 private fun PortraitPhoneLayout(
     animationsEnabled: Boolean,
+    shiftInfo: ShiftInfo,
     onNavigate: (AppScreen) -> Unit,
     onShare: () -> Unit,
 ) {
@@ -117,63 +139,72 @@ private fun PortraitPhoneLayout(
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
                 .padding(horizontal = 20.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
         ) {
-            // Строго симметричный заголовок по центру — не вылезает за края кнопок и карточек
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
+            // Заголовок выровнен по левому краю карточек с небольшим оптическим отступом от скруглённого угла
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-            )
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Start,
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = checking,
+                        modifier = Modifier.fillMaxWidth(),
+                        enter = expandHorizontally(
+                            spring(dampingRatio = 0.8f, stiffness = 300f),
+                            expandFrom = Alignment.End,
+                        ) + fadeIn(),
+                        exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                    ) {
+                        WavyProgressBar(progress = null)
+                    }
+                    UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
+                }
+            }
             Text(
                 text = stringResource(R.string.app_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                    .padding(start = 4.dp, end = 4.dp, bottom = 14.dp),
             )
 
-            // Индикатор автопроверки обновлений (через 2 сек после запуска) — строго по центру
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 260.dp)
-                    .heightIn(min = 20.dp)
-                    .padding(top = 6.dp, bottom = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = checking,
-                    modifier = Modifier.fillMaxWidth(),
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
-                    WavyProgressBar(progress = null)
-                }
-                UpdateCheckNotice(
-                    state = updateState,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            // Текущая дата и название смены (между заголовком и анимацией)
+            DateAndShiftCard(
+                shiftInfo = shiftInfo,
+                compact = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Верхняя анимация: полувагоны и грузовые машины во встречных полосах (вид сверху)
             AnimationHeroCard(
                 animationsEnabled = animationsEnabled,
-                height = 176.dp,
+                height = 168.dp,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // Основной блок кнопок — строго симметричная ширина и отступы
+            // Основной блок кнопок — строго по левому и правому краям карточек
             ButtonsStack(
-                buttonMinHeight = 60.dp,
+                buttonMinHeight = 58.dp,
                 spacing = 12.dp,
                 onNavigate = onNavigate,
                 onShare = onShare,
@@ -188,6 +219,7 @@ private fun PortraitPhoneLayout(
 @Composable
 private fun LandscapeOrTabletLayout(
     animationsEnabled: Boolean,
+    shiftInfo: ShiftInfo,
     isCompactHeight: Boolean,
     isExpandedTablet: Boolean,
     onNavigate: (AppScreen) -> Unit,
@@ -198,7 +230,7 @@ private fun LandscapeOrTabletLayout(
     val paneGap = if (isExpandedTablet) 32.dp else 20.dp
     val buttonHeight = if (isCompactHeight) 46.dp else 58.dp
     val buttonSpacing = if (isCompactHeight) 8.dp else 12.dp
-    val animationHeight = if (isCompactHeight) 150.dp else 220.dp
+    val animationHeight = if (isCompactHeight) 132.dp else 200.dp
 
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
@@ -210,15 +242,58 @@ private fun LandscapeOrTabletLayout(
         horizontalArrangement = Arrangement.spacedBy(paneGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Левая панель: анимация и заголовок строго по центру
+        // Левая панель: заголовок по левому краю карточек, дата/смена, затем анимация
         Column(
             modifier = Modifier
                 .weight(0.46f)
                 .fillMaxHeight()
-                .padding(vertical = if (isCompactHeight) 4.dp else 12.dp),
+                .padding(vertical = if (isCompactHeight) 2.dp else 8.dp),
             verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Start,
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(visible = checking, enter = fadeIn(), exit = fadeOut()) {
+                        WavyProgressBar(progress = null)
+                    }
+                    UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
+                }
+            }
+            Text(
+                text = stringResource(R.string.app_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Start,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(start = 4.dp, end = 4.dp, bottom = if (isCompactHeight) 8.dp else 12.dp),
+            )
+            DateAndShiftCard(
+                shiftInfo = shiftInfo,
+                compact = isCompactHeight,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp),
+            )
+            Spacer(modifier = Modifier.height(if (isCompactHeight) 8.dp else 12.dp))
             AnimationHeroCard(
                 animationsEnabled = animationsEnabled,
                 height = animationHeight,
@@ -226,35 +301,6 @@ private fun LandscapeOrTabletLayout(
                     .fillMaxWidth()
                     .widthIn(max = 460.dp),
             )
-            Spacer(modifier = Modifier.height(if (isCompactHeight) 10.dp else 18.dp))
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.app_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 260.dp)
-                    .heightIn(min = 20.dp)
-                    .padding(top = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.animation.AnimatedVisibility(visible = checking, enter = fadeIn(), exit = fadeOut()) {
-                    WavyProgressBar(progress = null)
-                }
-                UpdateCheckNotice(state = updateState, textAlign = TextAlign.Center)
-            }
         }
 
         // Правая панель: кнопки всегда справа (режим для правши включён постоянно)
@@ -267,10 +313,8 @@ private fun LandscapeOrTabletLayout(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = if (isExpandedTablet) 460.dp else 520.dp)
+                    .widthIn(max = 480.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 ButtonsStack(
                     buttonMinHeight = buttonHeight,
@@ -285,6 +329,64 @@ private fun LandscapeOrTabletLayout(
 }
 
 @Composable
+private fun DateAndShiftCard(
+    shiftInfo: ShiftInfo,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = if (compact) 10.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                Text(
+                    text = shiftInfo.dateLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Start,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = shiftInfo.periodLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    textAlign = TextAlign.Start,
+                    maxLines = 1,
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Text(
+                    text = shiftInfo.shiftTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun AnimationHeroCard(
     animationsEnabled: Boolean,
     height: Dp,
@@ -292,15 +394,13 @@ private fun AnimationHeroCard(
 ) {
     Surface(
         modifier = modifier.height(height),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 2.dp,
+        tonalElevation = 1.dp,
     ) {
         OpposingTrafficAnimation(
-            enabled = animationsEnabled,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            animationsEnabled = animationsEnabled,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -320,37 +420,37 @@ private fun ButtonsStack(
     ) {
         MainSections.forEach { section ->
             SectionActionButton(
-                label = stringResource(section.titleRes),
+                text = stringResource(section.titleRes),
                 iconRes = section.iconRes,
                 minHeight = buttonMinHeight,
                 onClick = {
                     haptics.tap()
                     onNavigate(section.screen)
                 },
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
-        // Нижняя строка: 2 равные симметричные кнопки — «НАСТРОЙКИ» и «ПОДЕЛИТЬСЯ»
+        Spacer(modifier = Modifier.height(2.dp))
+
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            UtilityActionButton(
-                label = stringResource(R.string.btn_settings),
+            SecondaryActionButton(
+                text = stringResource(R.string.btn_settings),
                 iconRes = R.drawable.ic_settings,
-                minHeight = (buttonMinHeight - 4.dp).coerceAtLeast(46.dp),
+                minHeight = buttonMinHeight,
                 onClick = {
                     haptics.tap()
                     onNavigate(AppScreen.Settings)
                 },
                 modifier = Modifier.weight(1f),
             )
-            UtilityActionButton(
-                label = stringResource(R.string.btn_share),
+            SecondaryActionButton(
+                text = stringResource(R.string.btn_share),
                 iconRes = R.drawable.ic_share,
-                minHeight = (buttonMinHeight - 4.dp).coerceAtLeast(46.dp),
+                minHeight = buttonMinHeight,
                 onClick = {
                     haptics.tap()
                     onShare()
@@ -363,17 +463,16 @@ private fun ButtonsStack(
 
 @Composable
 private fun SectionActionButton(
-    label: String,
+    text: String,
     @DrawableRes iconRes: Int,
     minHeight: Dp,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     FilledTonalButton(
         onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = minHeight),
-        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.heightIn(min = minHeight),
+        shape = RoundedCornerShape(20.dp),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -387,7 +486,7 @@ private fun SectionActionButton(
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = label.uppercase(),
+            text = text,
             style = MaterialTheme.typography.labelLarge,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -397,8 +496,8 @@ private fun SectionActionButton(
 }
 
 @Composable
-private fun UtilityActionButton(
-    label: String,
+private fun SecondaryActionButton(
+    text: String,
     @DrawableRes iconRes: Int,
     minHeight: Dp,
     onClick: () -> Unit,
@@ -407,21 +506,21 @@ private fun UtilityActionButton(
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = minHeight),
-        shape = RoundedCornerShape(18.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            modifier = Modifier.size(19.dp),
+            modifier = Modifier.size(20.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = label.uppercase(),
+            text = text,
             style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
         )
     }
 }

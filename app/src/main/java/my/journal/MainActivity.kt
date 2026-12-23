@@ -26,7 +26,6 @@ import my.journal.model.AppScreen
 import my.journal.model.sectionMetaFor
 import my.journal.ui.components.UpdateSheetHost
 import my.journal.ui.components.rememberHaptics
-import my.journal.ui.screens.AboutScreen
 import my.journal.ui.screens.HomeScreen
 import my.journal.ui.screens.SectionRecordsScreen
 import my.journal.ui.screens.SettingsScreen
@@ -73,7 +72,7 @@ class MainActivity : ComponentActivity() {
             val isDark = when (settings.themeMode) {
                 ThemeMode.SYSTEM -> systemDark
                 ThemeMode.LIGHT -> false
-                ThemeMode.DARK, ThemeMode.AMOLED -> true
+                ThemeMode.DARK -> true
             }
 
             LaunchedEffect(isDark) {
@@ -124,11 +123,6 @@ class MainActivity : ComponentActivity() {
                                 settings = updated
                                 preferences.save(updated)
                             },
-                            onOpenAbout = { navigateTo(AppScreen.About) },
-                            onBack = ::navigateBack,
-                        )
-
-                        AppScreen.About -> AboutScreen(
                             onBack = ::navigateBack,
                         )
 

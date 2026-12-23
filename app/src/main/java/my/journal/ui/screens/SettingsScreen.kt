@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -72,6 +72,7 @@ import my.journal.R
 import my.journal.data.AppSettings
 import my.journal.data.ThemeMode
 import my.journal.tile.JournalTileService
+import my.journal.ui.components.GrafikAboutDialog
 import my.journal.ui.components.UpdateCheckNotice
 import my.journal.ui.components.WavyProgressBar
 import my.journal.ui.components.rememberHaptics
@@ -83,30 +84,28 @@ import my.journal.update.UpdateState
 fun SettingsScreen(
     settings: AppSettings,
     onSettingsChange: (AppSettings) -> Unit,
-    onOpenAbout: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
     var showTileInstructions by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
-    val showNotice = updateState is UpdateState.UpToDate || updateState is UpdateState.CheckError
+    val showNotice = updateState == UpdateState.UpToDate || updateState == UpdateState.CheckError
 
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .safeDrawingPadding(),
         topBar = {
-            CenterAlignedTopAppBar(
+            TopAppBar(
                 title = {
                     Text(
-                        text = stringResource(R.string.btn_settings),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
+                        text = "Настройки",
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Start,
                     )
                 },
                 navigationIcon = {
@@ -117,7 +116,7 @@ fun SettingsScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
             )
@@ -128,62 +127,29 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 600.dp),
+                    .widthIn(max = 600.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Оформление: симметричная сетка тем 2×2 (Система, Светлая, Тёмная, AMOLED) в стиле Kucha
-                SettingsCard(title = "Тема приложения") {
-                    val modes = ThemeMode.entries
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
+                // Тема оформления: 3 темы (Системная, Светлая, Тёмная — без AMOLED) + динамические цвета
+                SettingsCard(title = "Тема оформления") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ThemeMode.entries.forEach { mode ->
                             ThemeChoiceTile(
-                                mode = modes[0],
-                                selected = settings.themeMode == modes[0],
+                                mode = mode,
+                                selected = settings.themeMode == mode,
                                 onClick = {
                                     haptics.confirm()
-                                    onSettingsChange(settings.copy(themeMode = modes[0]))
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            ThemeChoiceTile(
-                                mode = modes[1],
-                                selected = settings.themeMode == modes[1],
-                                onClick = {
-                                    haptics.confirm()
-                                    onSettingsChange(settings.copy(themeMode = modes[1]))
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            ThemeChoiceTile(
-                                mode = modes[2],
-                                selected = settings.themeMode == modes[2],
-                                onClick = {
-                                    haptics.confirm()
-                                    onSettingsChange(settings.copy(themeMode = modes[2]))
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            ThemeChoiceTile(
-                                mode = modes[3],
-                                selected = settings.themeMode == modes[3],
-                                onClick = {
-                                    haptics.confirm()
-                                    onSettingsChange(settings.copy(themeMode = modes[3]))
+                                    onSettingsChange(settings.copy(themeMode = mode))
                                 },
                                 modifier = Modifier.weight(1f),
                             )
@@ -206,7 +172,7 @@ fun SettingsScreen(
                     )
                 }
 
-                // Анимация (режим для правши всегда активен и убран из настроек)
+                // Интерфейс (режим для правши включён постоянно и убран из настроек)
                 SettingsCard(title = "Интерфейс") {
                     SwitchRow(
                         title = "Анимация транспорта",
@@ -256,7 +222,7 @@ fun SettingsScreen(
                                 .fillMaxWidth()
                                 .heightIn(min = 20.dp)
                                 .padding(bottom = 8.dp),
-                            contentAlignment = Alignment.Center,
+                            contentAlignment = Alignment.CenterStart,
                         ) {
                             if (checking) {
                                 WavyProgressBar(progress = null)
@@ -264,7 +230,7 @@ fun SettingsScreen(
                                 UpdateCheckNotice(
                                     state = updateState,
                                     modifier = Modifier.fillMaxWidth(),
-                                    textAlign = TextAlign.Center,
+                                    textAlign = TextAlign.Start,
                                 )
                             }
                         }
@@ -295,7 +261,7 @@ fun SettingsScreen(
                     }
                 }
 
-                // Кнопка «О приложении» (в стиле строк Kucha, ведёт на отдельный экран описания)
+                // Пункт «О приложении» — заголовок по левому краю карточки, открывает копию окна из Grafik
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -308,7 +274,7 @@ fun SettingsScreen(
                             .clip(RoundedCornerShape(24.dp))
                             .clickable(role = Role.Button) {
                                 haptics.tap()
-                                onOpenAbout()
+                                showAboutDialog = true
                             }
                             .padding(horizontal = 20.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -324,7 +290,7 @@ fun SettingsScreen(
                             text = stringResource(R.string.about_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
+                            textAlign = TextAlign.Start,
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
@@ -348,17 +314,10 @@ fun SettingsScreen(
                 showTileInstructions = false
             },
             title = {
-                Text(
-                    text = "Добавление в шторку",
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Text(text = "Добавление в шторку")
             },
             text = {
-                Text(
-                    text = "Опустите шторку уведомлений дважды, нажмите кнопку редактирования (карандаш) и перетащите плитку «Журнал» в активную область.",
-                    textAlign = TextAlign.Center,
-                )
+                Text(text = "Опустите шторку уведомлений дважды, нажмите кнопку редактирования (карандаш) и перетащите плитку «Журнал» в активную область.")
             },
             confirmButton = {
                 TextButton(
@@ -371,6 +330,10 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+
+    if (showAboutDialog) {
+        GrafikAboutDialog(onDismiss = { showAboutDialog = false })
     }
 }
 
@@ -386,12 +349,11 @@ private fun ThemeChoiceTile(
         ThemeMode.SYSTEM -> scheme.surfaceContainerLowest
         ThemeMode.LIGHT -> Color.White
         ThemeMode.DARK -> Color(0xFF1B1B1F)
-        ThemeMode.AMOLED -> Color.Black
     }
     val foreground = when (mode) {
         ThemeMode.SYSTEM -> scheme.onSurface
         ThemeMode.LIGHT -> Color(0xFF1B1B1F)
-        else -> Color(0xFFE5E2E6)
+        ThemeMode.DARK -> Color(0xFFE5E2E6)
     }
     val borderColor by animateColorAsState(
         targetValue = if (selected) scheme.primary else foreground.copy(alpha = 0.18f),
@@ -417,7 +379,7 @@ private fun ThemeChoiceTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 12.dp),
+                .padding(horizontal = 8.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -427,42 +389,39 @@ private fun ThemeChoiceTile(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     ThemePreviewBox(Color.White, Color(0xFF1B1B1F), Modifier.weight(1f))
-                    ThemePreviewBox(Color(0xFF1B1B1F), Color.White, Modifier.weight(1f))
+                    ThemePreviewBox(Color(0xFF1B1B1F), Color(0xFFE5E2E6), Modifier.weight(1f))
                 }
             } else {
                 ThemePreviewBox(background, foreground, Modifier.fillMaxWidth())
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
+            Text(
+                text = mode.label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = foreground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .background(dotColor, CircleShape),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = mode.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .background(dotColor, CircleShape),
-                    contentAlignment = Alignment.Center,
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = selected,
+                    enter = scaleIn(spring(dampingRatio = 0.55f)) + fadeIn(),
+                    exit = scaleOut() + fadeOut(),
                 ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = selected,
-                        enter = scaleIn(spring(dampingRatio = 0.55f)) + fadeIn(),
-                        exit = scaleOut() + fadeOut(),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            tint = scheme.onPrimary,
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        tint = scheme.onPrimary,
+                        modifier = Modifier.size(12.dp),
+                    )
                 }
             }
         }
@@ -504,13 +463,13 @@ private fun SettingsCard(
         Column(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
+                textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth(),
             )
             content()
@@ -535,16 +494,19 @@ private fun SwitchRow(
                 .weight(1f)
                 .padding(end = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalAlignment = Alignment.Start,
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Start,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Start,
             )
         }
         Switch(

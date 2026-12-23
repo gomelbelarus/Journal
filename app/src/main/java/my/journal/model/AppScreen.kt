@@ -11,7 +11,6 @@ sealed interface AppScreen {
     data object PotashWarehouse : AppScreen
     data object OtherTransfers : AppScreen
     data object Settings : AppScreen
-    data object About : AppScreen
 }
 
 data class SectionMeta(

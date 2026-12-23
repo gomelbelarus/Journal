@@ -1,7 +1,6 @@
 package my.journal.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -58,18 +57,6 @@ private val FallbackDarkColorScheme = darkColorScheme(
     outlineVariant = Color(0xFF404943),
 )
 
-/** AMOLED: фон и панели — чистый чёрный, карточки — едва заметный серый, акценты из Material You (как в Kucha). */
-private fun amoledColors(base: ColorScheme): ColorScheme = base.copy(
-    background = Color.Black,
-    surface = Color.Black,
-    surfaceDim = Color.Black,
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF0B0B0C),
-    surfaceContainer = Color.Black,
-    surfaceContainerHigh = Color(0xFF17171A),
-    surfaceContainerHighest = Color(0xFF222226),
-)
-
 @Composable
 fun JournalTheme(
     themeMode: ThemeMode,
@@ -80,18 +67,16 @@ fun JournalTheme(
     val useDark = when (themeMode) {
         ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
-        ThemeMode.DARK, ThemeMode.AMOLED -> true
+        ThemeMode.DARK -> true
     }
 
     val context = LocalContext.current
     // minSdk = 31 (Android 12+), so dynamic wallpaper-adaptive color schemes are always available
-    val baseScheme = if (dynamicColor) {
+    val colorScheme = if (dynamicColor) {
         if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         if (useDark) FallbackDarkColorScheme else FallbackLightColorScheme
     }
-
-    val colorScheme = if (themeMode == ThemeMode.AMOLED) amoledColors(baseScheme) else baseScheme
 
     MaterialTheme(
         colorScheme = colorScheme,

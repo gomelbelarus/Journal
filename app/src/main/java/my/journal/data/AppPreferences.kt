@@ -2,11 +2,10 @@ package my.journal.data
 
 import android.content.Context
 
-enum class ThemeMode(val storageValue: String, val label: String, val description: String) {
-    SYSTEM("system", "СИСТЕМА", "Как в системе"),
-    LIGHT("light", "СВЕТЛАЯ", "Светлый фон"),
-    DARK("dark", "ТЁМНАЯ", "Тёмный фон"),
-    AMOLED("amoled", "AMOLED", "Чистый чёрный"),
+enum class ThemeMode(val storageValue: String, val label: String) {
+    SYSTEM("system", "СИСТЕМА"),
+    LIGHT("light", "СВЕТЛАЯ"),
+    DARK("dark", "ТЁМНАЯ"),
     ;
 
     companion object {

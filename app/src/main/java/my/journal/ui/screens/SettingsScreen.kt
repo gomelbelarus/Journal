@@ -451,7 +451,7 @@ private fun ThemeChoiceTile(
                         .background(dotColor, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = selected,
                         enter = scaleIn(spring(dampingRatio = 0.55f)) + fadeIn(),
                         exit = scaleOut() + fadeOut(),

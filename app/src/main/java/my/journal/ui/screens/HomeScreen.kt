@@ -148,7 +148,7 @@ private fun PortraitPhoneLayout(
                     .padding(top = 6.dp, bottom = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = checking,
                     modifier = Modifier.fillMaxWidth(),
                     enter = fadeIn(),
@@ -250,7 +250,7 @@ private fun LandscapeOrTabletLayout(
                     .padding(top = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                AnimatedVisibility(visible = checking, enter = fadeIn(), exit = fadeOut()) {
+                androidx.compose.animation.AnimatedVisibility(visible = checking, enter = fadeIn(), exit = fadeOut()) {
                     WavyProgressBar(progress = null)
                 }
                 UpdateCheckNotice(state = updateState, textAlign = TextAlign.Center)

@@ -8,8 +8,10 @@ sealed interface AppScreen {
     data object Home : AppScreen
     data object Export : AppScreen
     data object LocalRb : AppScreen
+    data object PackingSites : AppScreen
     data object PotashWarehouse : AppScreen
     data object OtherTransfers : AppScreen
+    data object Archive : AppScreen
     data object Settings : AppScreen
 }
 
@@ -21,13 +23,22 @@ data class SectionMeta(
     val hintText: String,
 )
 
+/**
+ * Порядок кнопок на главном экране:
+ * 1. Отгрузка на экспорт
+ * 2. Отгрузка по РБ
+ * 3. Фасовка на площадки (под «Отгрузка по РБ»)
+ * 4. Склад хлористого калия
+ * 5. Прочие перемещения
+ * 6. Архив журналов (под «Прочие перемещения»)
+ */
 val MainSections: List<SectionMeta> = listOf(
     SectionMeta(
         screen = AppScreen.Export,
         key = "export",
         titleRes = R.string.btn_export,
         iconRes = R.drawable.ic_export,
-        hintText = "Например: вагон № 12345678, партия 45",
+        hintText = "Выберите марку, цвет, место, тару, транспорт и количество",
     ),
     SectionMeta(
         screen = AppScreen.LocalRb,
@@ -35,6 +46,13 @@ val MainSections: List<SectionMeta> = listOf(
         titleRes = R.string.btn_local_rb,
         iconRes = R.drawable.ic_local_rb,
         hintText = "Например: рейс МАЗ, получатель / маршрут",
+    ),
+    SectionMeta(
+        screen = AppScreen.PackingSites,
+        key = "packing_sites",
+        titleRes = R.string.btn_packing_sites,
+        iconRes = R.drawable.ic_packing,
+        hintText = "Например: площадка 2, партия биг-бэгов",
     ),
     SectionMeta(
         screen = AppScreen.PotashWarehouse,
@@ -50,7 +68,18 @@ val MainSections: List<SectionMeta> = listOf(
         iconRes = R.drawable.ic_transfer,
         hintText = "Например: перемещение между площадками",
     ),
+    SectionMeta(
+        screen = AppScreen.Archive,
+        key = "archive",
+        titleRes = R.string.btn_archive,
+        iconRes = R.drawable.ic_archive,
+        hintText = "",
+    ),
 )
 
 fun sectionMetaFor(screen: AppScreen): SectionMeta? =
-    MainSections.firstOrNull { it.screen == screen }
+    MainSections.firstOrNull { it.screen == screen && screen != AppScreen.Archive }
+
+@StringRes
+fun sectionTitleForKey(key: String): Int? =
+    MainSections.firstOrNull { it.key == key }?.titleRes

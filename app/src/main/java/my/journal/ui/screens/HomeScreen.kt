@@ -202,16 +202,16 @@ private fun PortraitPhoneLayout(
             // Верхняя анимация: полувагоны и грузовые машины во встречных полосах (вид сверху)
             AnimationHeroCard(
                 animationsEnabled = animationsEnabled,
-                height = s.dp(180f),
+                height = s.dp(156f),
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(modifier = Modifier.height(s.dp(16f)))
+            Spacer(modifier = Modifier.height(s.dp(12f)))
 
             // Основной блок кнопок — строго по левому и правому краям карточек
             ButtonsStack(
-                buttonMinHeight = s.dp(54f),
-                spacing = s.dp(10f),
+                buttonMinHeight = s.dp(46f),
+                spacing = s.dp(8f),
                 onNavigate = onNavigate,
                 onShare = onShare,
                 modifier = Modifier.fillMaxWidth(),
@@ -235,8 +235,8 @@ private fun LandscapeOrTabletLayout(
     val horizontalPad = if (isExpandedTablet) s.dp(28f) else s.dp(18f)
     val verticalPad = if (isCompactHeight) s.dp(10f) else s.dp(18f)
     val paneGap = if (isExpandedTablet) s.dp(28f) else s.dp(18f)
-    val buttonHeight = if (isCompactHeight) s.dp(46f) else s.dp(54f)
-    val buttonSpacing = if (isCompactHeight) s.dp(8f) else s.dp(11f)
+    val buttonHeight = if (isCompactHeight) s.dp(40f) else s.dp(48f)
+    val buttonSpacing = if (isCompactHeight) s.dp(6f) else s.dp(9f)
     val animationHeight = if (isCompactHeight) s.dp(140f) else s.dp(196f)
 
     val updateState by UpdateController.state.collectAsState()
@@ -484,7 +484,7 @@ private fun SectionActionButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = minHeight),
         shape = RoundedCornerShape(s.dp(20f)),
-        contentPadding = PaddingValues(horizontal = s.dp(16f), vertical = s.dp(10f)),
+        contentPadding = PaddingValues(horizontal = s.dp(14f), vertical = s.dp(7f)),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -493,7 +493,7 @@ private fun SectionActionButton(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            modifier = Modifier.size(s.dp(20f)),
+            modifier = Modifier.size(s.dp(19f)),
         )
         Spacer(modifier = Modifier.width(s.dp(10f)))
         AutoScaledText(

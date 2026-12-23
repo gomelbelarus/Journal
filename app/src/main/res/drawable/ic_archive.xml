@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Archive box icon -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M3.5,5.5 H20.5 V9 H3.5 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.85" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M5,9 V18.5 C5,19.3 5.7,20 6.5,20 H17.5 C18.3,20 19,19.3 19,18.5 V9"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.85" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M9.5,13 H14.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.9" />
+</vector>

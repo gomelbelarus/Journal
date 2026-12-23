@@ -1,0 +1,467 @@
+package my.journal.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import my.journal.R
+import my.journal.model.ExportOptions
+import my.journal.ui.theme.LocalUiScale
+
+/**
+ * Окно добавления новой записи для раздела «ОТГРУЗКА НА ЭКСПОРТ»:
+ * в один ряд слева направо 6 полей (текст внутри маленькими строчными буквами):
+ *  1) марка продукта (выпадающий список)
+ *  2) цвет (выпадающий список)
+ *  3) место отгрузки (выпадающий список)
+ *  4) тара (выпадающий список)
+ *  5) транспорт (выпадающий список)
+ *  6) количество, т (ввод цифрами вручную)
+ */
+@Composable
+fun ExportRecordDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (title: String, note: String) -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val s = LocalUiScale.current
+
+    var product by remember { mutableStateOf<String?>(null) }
+    var color by remember { mutableStateOf<String?>(null) }
+    var place by remember { mutableStateOf<String?>(null) }
+    var packaging by remember { mutableStateOf<String?>(null) }
+    var transport by remember { mutableStateOf<String?>(null) }
+    var quantityRaw by remember { mutableStateOf("") }
+
+    val parsedQty = quantityRaw.replace(',', '.').toDoubleOrNull()
+    val isQtyValid = parsedQty != null && parsedQty > 0.0
+    val canSubmit = product != null && color != null && place != null &&
+        packaging != null && transport != null && isQtyValid
+
+    fun submit() {
+        if (!canSubmit) {
+            haptics.reject()
+            return
+        }
+        val qtyDisplay = quantityRaw.trim().trimEnd(',', '.')
+        val title = "${product!!} · $qtyDisplay т"
+        val note = "${color!!} · ${place!!} · ${packaging!!} · ${transport!!}"
+        onConfirm(title, note)
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(s.dp(24f)),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = s.dp(8f))
+                .widthIn(max = 780.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = s.dp(12f), vertical = s.dp(16f)),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(s.dp(12f)),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(s.dp(42f)),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_add),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(s.dp(22f)),
+                        )
+                    }
+                }
+
+                AutoScaledText(
+                    text = "НОВАЯ ЗАПИСЬ",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+
+                // Один ряд из 6 компактных элементов слева направо
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(s.dp(4f)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CompactDropdownButton(
+                        placeholder = "марка продукта",
+                        selected = product,
+                        options = ExportOptions.products,
+                        onSelect = { product = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactDropdownButton(
+                        placeholder = "цвет",
+                        selected = color,
+                        options = ExportOptions.colors,
+                        onSelect = { color = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactDropdownButton(
+                        placeholder = "место отгрузки",
+                        selected = place,
+                        options = ExportOptions.places,
+                        onSelect = { place = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactDropdownButton(
+                        placeholder = "тара",
+                        selected = packaging,
+                        options = ExportOptions.packaging,
+                        onSelect = { packaging = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactDropdownButton(
+                        placeholder = "транспорт",
+                        selected = transport,
+                        options = ExportOptions.transports,
+                        onSelect = { transport = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactQuantityField(
+                        placeholder = "количество, т",
+                        value = quantityRaw,
+                        onValueChange = { raw ->
+                            val filtered = sanitizeDecimalInput(raw)
+                            if (filtered != null) quantityRaw = filtered
+                        },
+                        onDone = { submit() },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                // Полная читаемая сводка выбранных значений под рядом кнопок
+                val parts = buildList {
+                    product?.let { add(it) }
+                    color?.let { add(it) }
+                    place?.let { add(it) }
+                    packaging?.let { add(it) }
+                    transport?.let { add(it) }
+                    if (isQtyValid) add("${quantityRaw.trim().trimEnd(',', '.')} т")
+                }
+                Surface(
+                    shape = RoundedCornerShape(s.dp(14f)),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = if (parts.isEmpty()) {
+                            "Выберите все параметры и введите количество в тоннах"
+                        } else {
+                            parts.joinToString(" · ")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (canSubmit) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = s.dp(12f), vertical = s.dp(8f)),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(s.dp(2f)))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            haptics.tap()
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = s.dp(46f)),
+                        contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = s.dp(8f)),
+                        shape = RoundedCornerShape(s.dp(16f)),
+                    ) {
+                        AutoScaledText(
+                            text = "ОТМЕНА",
+                            style = MaterialTheme.typography.labelLarge,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                    }
+                    Button(
+                        onClick = { submit() },
+                        enabled = canSubmit,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = s.dp(46f)),
+                        contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = s.dp(8f)),
+                        shape = RoundedCornerShape(s.dp(16f)),
+                    ) {
+                        AutoScaledText(
+                            text = "ДОБАВИТЬ",
+                            style = MaterialTheme.typography.labelLarge,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactDropdownButton(
+    placeholder: String,
+    selected: String?,
+    options: List<String>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberHaptics()
+    val s = LocalUiScale.current
+    var expanded by remember { mutableStateOf(false) }
+    val isFilled = selected != null
+
+    val bg = if (isFilled) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val borderColor = if (expanded) {
+        MaterialTheme.colorScheme.primary
+    } else if (isFilled) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+    val fg = if (isFilled) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Box(modifier = modifier) {
+        Surface(
+            shape = RoundedCornerShape(s.dp(12f)),
+            color = bg,
+            border = BorderStroke(if (expanded) 1.5.dp else 1.dp, borderColor),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(s.dp(50f))
+                .clip(RoundedCornerShape(s.dp(12f)))
+                .clickable {
+                    haptics.tap()
+                    expanded = true
+                },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = s.dp(3f), vertical = s.dp(4f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                AutoScaledText(
+                    text = selected ?: placeholder,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 11.5.sp,
+                        letterSpacing = 0.sp,
+                        fontWeight = if (isFilled) FontWeight.SemiBold else FontWeight.Medium,
+                    ),
+                    color = fg,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    minFontSize = 6.5.sp,
+                    maxSteps = 10,
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 320.dp),
+        ) {
+            options.forEach { option ->
+                val isCurrent = option == selected
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = option,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    },
+                    onClick = {
+                        haptics.confirm()
+                        onSelect(option)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactQuantityField(
+    placeholder: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalUiScale.current
+    val focusRequester = remember { FocusRequester() }
+    val isFilled = value.isNotBlank()
+    val bg = if (isFilled) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val borderColor = if (isFilled) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
+
+    Surface(
+        shape = RoundedCornerShape(s.dp(12f)),
+        color = bg,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .height(s.dp(50f))
+            .clip(RoundedCornerShape(s.dp(12f)))
+            .clickable { focusRequester.requestFocus() },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = s.dp(3f), vertical = s.dp(4f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (value.isEmpty()) {
+                AutoScaledText(
+                    text = placeholder,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 11.5.sp,
+                        letterSpacing = 0.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    minFontSize = 6.5.sp,
+                    maxSteps = 10,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = (11.5f * s.font).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    textAlign = TextAlign.Center,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { onDone() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+            )
+        }
+    }
+}
+
+/** Разрешает ввод только положительных десятичных чисел (цифры и одна точка или запятая). */
+private fun sanitizeDecimalInput(raw: String): String? {
+    if (raw.length > 9) return null
+    val out = StringBuilder()
+    var hasSep = false
+    for (ch in raw) {
+        when {
+            ch.isDigit() -> out.append(ch)
+            (ch == '.' || ch == ',') && !hasSep -> {
+                if (out.isEmpty()) out.append('0')
+                out.append(',')
+                hasSep = true
+            }
+            else -> return null
+        }
+    }
+    return out.toString()
+}

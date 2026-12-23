@@ -84,8 +84,10 @@ import kotlinx.coroutines.launch
 import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
+import my.journal.model.AppScreen
 import my.journal.model.SectionMeta
 import my.journal.ui.components.AutoScaledText
+import my.journal.ui.components.ExportRecordDialog
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
 import java.text.SimpleDateFormat
@@ -332,19 +334,34 @@ fun SectionRecordsScreen(
     }
 
     if (showAddDialog) {
-        AddRecordDialog(
-            hintText = meta.hintText,
-            onDismiss = {
-                haptics.tap()
-                showAddDialog = false
-            },
-            onConfirm = { title, note ->
-                haptics.confirm()
-                store.add(meta.key, title, note)
-                nowMs = System.currentTimeMillis()
-                showAddDialog = false
-            },
-        )
+        if (meta.screen == AppScreen.Export) {
+            ExportRecordDialog(
+                onDismiss = {
+                    haptics.tap()
+                    showAddDialog = false
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.add(meta.key, title, note)
+                    nowMs = System.currentTimeMillis()
+                    showAddDialog = false
+                },
+            )
+        } else {
+            AddRecordDialog(
+                hintText = meta.hintText,
+                onDismiss = {
+                    haptics.tap()
+                    showAddDialog = false
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.add(meta.key, title, note)
+                    nowMs = System.currentTimeMillis()
+                    showAddDialog = false
+                },
+            )
+        }
     }
 
     if (showClearDialog) {
@@ -356,8 +373,17 @@ fun SectionRecordsScreen(
             },
             onConfirm = {
                 haptics.confirm()
-                store.clearSection(meta.key)
+                val moved = store.clearSection(meta.key)
                 showClearDialog = false
+                if (moved > 0) {
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(
+                            message = "Перенесено в архив: $moved",
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
+                }
             },
         )
     }

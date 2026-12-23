@@ -26,6 +26,7 @@ import my.journal.model.AppScreen
 import my.journal.model.sectionMetaFor
 import my.journal.ui.components.UpdateSheetHost
 import my.journal.ui.components.rememberHaptics
+import my.journal.ui.screens.ArchiveScreen
 import my.journal.ui.screens.HomeScreen
 import my.journal.ui.screens.SectionRecordsScreen
 import my.journal.ui.screens.SettingsScreen
@@ -115,6 +116,11 @@ class MainActivity : ComponentActivity() {
                             animationsEnabled = settings.animationsEnabled,
                             onNavigate = ::navigateTo,
                             onShare = { shareApp() },
+                        )
+
+                        AppScreen.Archive -> ArchiveScreen(
+                            store = recordsStore,
+                            onBack = ::navigateBack,
                         )
 
                         AppScreen.Settings -> SettingsScreen(

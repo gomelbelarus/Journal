@@ -8,8 +8,10 @@
     <!-- Кнопки главного экрана (прописными буквами) -->
     <string name="btn_export">ОТГРУЗКА НА ЭКСПОРТ</string>
     <string name="btn_local_rb">ОТГРУЗКА ПО РБ</string>
+    <string name="btn_packing_sites">ФАСОВКА НА ПЛОЩАДКИ</string>
     <string name="btn_potash_warehouse">СКЛАД ХЛОРИСТОГО КАЛИЯ</string>
     <string name="btn_other_transfers">ПРОЧИЕ ПЕРЕМЕЩЕНИЯ</string>
+    <string name="btn_archive">АРХИВ ЖУРНАЛОВ</string>
     <string name="btn_settings">НАСТРОЙКИ</string>
     <string name="btn_share">ПОДЕЛИТЬСЯ</string>
 

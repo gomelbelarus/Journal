@@ -5,7 +5,7 @@ import androidx.compose.runtime.mutableStateListOf
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Одна запись внутри раздела журнала. Автоматически удаляется через 12 часов. */
+/** Одна запись внутри раздела журнала. Активные записи автоматически переносятся в архив через 12 часов. */
 data class JournalRecord(
     val id: Long,
     val sectionKey: String,
@@ -15,13 +15,17 @@ data class JournalRecord(
 )
 
 /**
- * Локальное хранилище записей по разделам с автоматической очисткой через 12 часов.
+ * Локальное хранилище активных записей (TTL 12 часов) и архива журналов.
+ * При очистке раздела или истечении 12 часов записи автоматически сохраняются в «АРХИВ ЖУРНАЛОВ».
  */
 class RecordsStore(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val _records = mutableStateListOf<JournalRecord>()
     val records: List<JournalRecord> get() = _records
+
+    private val _archive = mutableStateListOf<JournalRecord>()
+    val archive: List<JournalRecord> get() = _archive
 
     private var nextId: Long = prefs.getLong(KEY_NEXT_ID, 1L)
 
@@ -63,29 +67,78 @@ class RecordsStore(context: Context) {
         save()
     }
 
+    /** Переносит все записи указанного раздела в архив и очищает активный список. */
     fun clearSection(sectionKey: String): Int {
-        val before = _records.size
+        val toArchive = _records.filter { it.sectionKey == sectionKey }
+        if (toArchive.isEmpty()) return 0
         _records.removeAll { it.sectionKey == sectionKey }
-        val removed = before - _records.size
-        if (removed > 0) save()
-        return removed
+        prependToArchive(toArchive)
+        save()
+        return toArchive.size
     }
 
-    /** Удаляет все записи старше 12 часов. */
+    /** Переносит все записи старше 12 часов в архив. */
     fun pruneExpired(nowMs: Long = System.currentTimeMillis()): Int {
-        val before = _records.size
+        val expired = _records.filter { nowMs - it.createdAtMs >= TTL_MS }
+        if (expired.isEmpty()) return 0
         _records.removeAll { nowMs - it.createdAtMs >= TTL_MS }
-        val removed = before - _records.size
-        if (removed > 0) save()
-        return removed
+        prependToArchive(expired)
+        save()
+        return expired.size
+    }
+
+    fun deleteArchive(id: Long): Pair<Int, JournalRecord>? {
+        val index = _archive.indexOfFirst { it.id == id }
+        if (index < 0) return null
+        val removed = _archive.removeAt(index)
+        save()
+        return index to removed
+    }
+
+    fun restoreArchive(index: Int, record: JournalRecord) {
+        if (_archive.any { it.id == record.id }) return
+        _archive.add(index.coerceIn(0, _archive.size), record)
+        save()
+    }
+
+    fun clearArchive(): Int {
+        val count = _archive.size
+        if (count > 0) {
+            _archive.clear()
+            save()
+        }
+        return count
+    }
+
+    private fun prependToArchive(items: List<JournalRecord>) {
+        val existingIds = _archive.mapTo(HashSet()) { it.id }
+        val fresh = items.filter { it.id !in existingIds }.sortedByDescending { it.createdAtMs }
+        if (fresh.isNotEmpty()) {
+            _archive.addAll(0, fresh)
+            if (_archive.size > MAX_ARCHIVE_ITEMS) {
+                _archive.subList(MAX_ARCHIVE_ITEMS, _archive.size).clear()
+            }
+        }
     }
 
     private fun load() {
         _records.clear()
-        val raw = prefs.getString(KEY_RECORDS, null) ?: return
+        _archive.clear()
+        var maxId = nextId - 1L
+        maxId = loadListInto(prefs.getString(KEY_RECORDS, null), _records, maxId)
+        maxId = loadListInto(prefs.getString(KEY_ARCHIVE, null), _archive, maxId)
+        if (maxId >= nextId) nextId = maxId + 1L
+    }
+
+    private fun loadListInto(
+        raw: String?,
+        target: MutableList<JournalRecord>,
+        initialMaxId: Long,
+    ): Long {
+        if (raw.isNullOrBlank()) return initialMaxId
+        var maxId = initialMaxId
         runCatching {
             val array = JSONArray(raw)
-            var maxId = nextId - 1L
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
                 val id = obj.optLong("id", 0L)
@@ -94,7 +147,7 @@ class RecordsStore(context: Context) {
                 val note = obj.optString("note", "")
                 val createdAtMs = obj.optLong("createdAtMs", 0L)
                 if (id > 0L && sectionKey.isNotBlank() && title.isNotBlank() && createdAtMs > 0L) {
-                    _records.add(
+                    target.add(
                         JournalRecord(
                             id = id,
                             sectionKey = sectionKey,
@@ -106,13 +159,21 @@ class RecordsStore(context: Context) {
                     if (id > maxId) maxId = id
                 }
             }
-            if (maxId >= nextId) nextId = maxId + 1L
         }
+        return maxId
     }
 
     private fun save() {
+        prefs.edit()
+            .putString(KEY_RECORDS, serializeList(_records))
+            .putString(KEY_ARCHIVE, serializeList(_archive))
+            .putLong(KEY_NEXT_ID, nextId)
+            .apply()
+    }
+
+    private fun serializeList(list: List<JournalRecord>): String {
         val array = JSONArray()
-        _records.forEach { rec ->
+        list.forEach { rec ->
             array.put(
                 JSONObject()
                     .put("id", rec.id)
@@ -122,16 +183,15 @@ class RecordsStore(context: Context) {
                     .put("createdAtMs", rec.createdAtMs),
             )
         }
-        prefs.edit()
-            .putString(KEY_RECORDS, array.toString())
-            .putLong(KEY_NEXT_ID, nextId)
-            .apply()
+        return array.toString()
     }
 
     companion object {
         private const val PREFS_NAME = "journal_records"
         private const val KEY_RECORDS = "records_json"
+        private const val KEY_ARCHIVE = "archive_json"
         private const val KEY_NEXT_ID = "next_id"
+        private const val MAX_ARCHIVE_ITEMS = 500
         const val TTL_MS: Long = 12L * 60L * 60L * 1000L // 12 часов
     }
 }

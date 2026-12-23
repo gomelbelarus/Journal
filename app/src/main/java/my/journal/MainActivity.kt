@@ -20,12 +20,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import my.journal.data.AppPreferences
+import my.journal.data.RecordsStore
 import my.journal.data.ThemeMode
 import my.journal.model.AppScreen
 import my.journal.model.sectionMetaFor
 import my.journal.ui.components.UpdateSheetHost
+import my.journal.ui.components.rememberHaptics
+import my.journal.ui.screens.AboutScreen
 import my.journal.ui.screens.HomeScreen
-import my.journal.ui.screens.SectionPlaceholderScreen
+import my.journal.ui.screens.SectionRecordsScreen
 import my.journal.ui.screens.SettingsScreen
 import my.journal.ui.theme.JournalTheme
 import my.journal.update.UpdateController
@@ -33,10 +36,12 @@ import my.journal.update.UpdateController
 class MainActivity : ComponentActivity() {
 
     private lateinit var preferences: AppPreferences
+    private lateinit var recordsStore: RecordsStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferences = AppPreferences(this)
+        recordsStore = RecordsStore(this)
 
         enableEdgeToEdge()
 
@@ -44,14 +49,31 @@ class MainActivity : ComponentActivity() {
         UpdateController.autoCheck(this)
 
         setContent {
+            val haptics = rememberHaptics()
             var settings by remember { mutableStateOf(preferences.load()) }
-            var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Home) }
+            var backStack by remember { mutableStateOf<List<AppScreen>>(listOf(AppScreen.Home)) }
+            var isPopping by remember { mutableStateOf(false) }
+
+            val currentScreen = backStack.last()
+
+            fun navigateTo(destination: AppScreen) {
+                if (backStack.last() == destination) return
+                isPopping = false
+                backStack = backStack + destination
+            }
+
+            fun navigateBack() {
+                if (backStack.size > 1) {
+                    isPopping = true
+                    backStack = backStack.dropLast(1)
+                }
+            }
 
             val systemDark = isSystemInDarkTheme()
             val isDark = when (settings.themeMode) {
                 ThemeMode.SYSTEM -> systemDark
                 ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
+                ThemeMode.DARK, ThemeMode.AMOLED -> true
             }
 
             LaunchedEffect(isDark) {
@@ -66,8 +88,10 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
-            BackHandler(enabled = currentScreen != AppScreen.Home) {
-                currentScreen = AppScreen.Home
+            // Любой системный свайп «назад» возвращает в предыдущее окно, а не закрывает приложение
+            BackHandler(enabled = backStack.size > 1) {
+                haptics.tap()
+                navigateBack()
             }
 
             JournalTheme(
@@ -77,7 +101,7 @@ class MainActivity : ComponentActivity() {
                 AnimatedContent(
                     targetState = currentScreen,
                     transitionSpec = {
-                        if (targetState == AppScreen.Home) {
+                        if (isPopping) {
                             (slideInHorizontally { -it / 5 } + fadeIn()) togetherWith
                                 (slideOutHorizontally { it / 5 } + fadeOut())
                         } else {
@@ -90,8 +114,7 @@ class MainActivity : ComponentActivity() {
                     when (screen) {
                         AppScreen.Home -> HomeScreen(
                             animationsEnabled = settings.animationsEnabled,
-                            rightHandedLandscape = settings.rightHandedLandscape,
-                            onNavigate = { destination -> currentScreen = destination },
+                            onNavigate = ::navigateTo,
                             onShare = { shareApp() },
                         )
 
@@ -101,15 +124,21 @@ class MainActivity : ComponentActivity() {
                                 settings = updated
                                 preferences.save(updated)
                             },
-                            onBack = { currentScreen = AppScreen.Home },
+                            onOpenAbout = { navigateTo(AppScreen.About) },
+                            onBack = ::navigateBack,
+                        )
+
+                        AppScreen.About -> AboutScreen(
+                            onBack = ::navigateBack,
                         )
 
                         else -> {
                             val meta = sectionMetaFor(screen)
                             if (meta != null) {
-                                SectionPlaceholderScreen(
+                                SectionRecordsScreen(
                                     meta = meta,
-                                    onBack = { currentScreen = AppScreen.Home },
+                                    store = recordsStore,
+                                    onBack = ::navigateBack,
                                 )
                             }
                         }
@@ -124,6 +153,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Автоочистка записей старше 12 часов при каждом открытии/возврате в приложение
+        recordsStore.pruneExpired()
         // При повторном открытии приложения (с паузой 20 с против перезапуска при повороте)
         UpdateController.autoCheck(this)
     }

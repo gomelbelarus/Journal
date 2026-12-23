@@ -2,6 +2,9 @@ package my.journal.ui.screens
 
 import android.content.res.Configuration
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,12 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -53,13 +50,13 @@ import my.journal.model.MainSections
 import my.journal.ui.components.OpposingTrafficAnimation
 import my.journal.ui.components.UpdateCheckNotice
 import my.journal.ui.components.WavyProgressBar
+import my.journal.ui.components.rememberHaptics
 import my.journal.update.UpdateController
 import my.journal.update.UpdateState
 
 @Composable
 fun HomeScreen(
     animationsEnabled: Boolean,
-    rightHandedLandscape: Boolean,
     onNavigate: (AppScreen) -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
@@ -83,7 +80,6 @@ fun HomeScreen(
             if (useTwoPane) {
                 LandscapeOrTabletLayout(
                     animationsEnabled = animationsEnabled,
-                    rightHanded = rightHandedLandscape,
                     isCompactHeight = isCompactHeight,
                     isExpandedTablet = isExpandedTablet,
                     onNavigate = onNavigate,
@@ -110,82 +106,88 @@ private fun PortraitPhoneLayout(
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .verticalScroll(scrollState),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        // Компактный заголовок приложения + «червяк» автопроверки обновлений (через 2 сек после запуска)
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .widthIn(max = 560.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Строго симметричный заголовок по центру — не вылезает за края кнопок и карточек
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Start,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
             )
+            Text(
+                text = stringResource(R.string.app_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+            )
+
+            // Индикатор автопроверки обновлений (через 2 сек после запуска) — строго по центру
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 16.dp),
-                contentAlignment = Alignment.CenterEnd,
+                    .fillMaxWidth()
+                    .widthIn(max = 260.dp)
+                    .heightIn(min = 20.dp)
+                    .padding(top = 6.dp, bottom = 10.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                androidx.compose.animation.AnimatedVisibility(
+                AnimatedVisibility(
                     visible = checking,
                     modifier = Modifier.fillMaxWidth(),
-                    enter = expandHorizontally(
-                        spring(dampingRatio = 0.8f, stiffness = 300f),
-                        expandFrom = Alignment.End,
-                    ) + fadeIn(),
-                    exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                    enter = fadeIn(),
+                    exit = fadeOut(),
                 ) {
                     WavyProgressBar(progress = null)
                 }
-                UpdateCheckNotice(state = updateState)
+                UpdateCheckNotice(
+                    state = updateState,
+                    textAlign = TextAlign.Center,
+                )
             }
+
+            // Верхняя анимация: полувагоны и грузовые машины во встречных полосах (вид сверху)
+            AnimationHeroCard(
+                animationsEnabled = animationsEnabled,
+                height = 176.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            // Основной блок кнопок — строго симметричная ширина и отступы
+            ButtonsStack(
+                buttonMinHeight = 60.dp,
+                spacing = 12.dp,
+                onNavigate = onNavigate,
+                onShare = onShare,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
         }
-        Text(
-            text = stringResource(R.string.app_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 18.dp),
-            textAlign = TextAlign.Start,
-        )
-
-        // Верхняя анимация: полувагоны и грузовые машины во встречных полосах (вид сверху)
-        AnimationHeroCard(
-            animationsEnabled = animationsEnabled,
-            height = 176.dp,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Основной блок кнопок
-        ButtonsStack(
-            buttonMinHeight = 60.dp,
-            spacing = 12.dp,
-            onNavigate = onNavigate,
-            onShare = onShare,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
 @Composable
 private fun LandscapeOrTabletLayout(
     animationsEnabled: Boolean,
-    rightHanded: Boolean,
     isCompactHeight: Boolean,
     isExpandedTablet: Boolean,
     onNavigate: (AppScreen) -> Unit,
@@ -193,17 +195,25 @@ private fun LandscapeOrTabletLayout(
 ) {
     val horizontalPad = if (isExpandedTablet) 32.dp else 20.dp
     val verticalPad = if (isCompactHeight) 10.dp else 20.dp
-    val paneGap = if (isExpandedTablet) 36.dp else 20.dp
+    val paneGap = if (isExpandedTablet) 32.dp else 20.dp
     val buttonHeight = if (isCompactHeight) 46.dp else 58.dp
     val buttonSpacing = if (isCompactHeight) 8.dp else 12.dp
-    val animationHeight = if (isCompactHeight) 150.dp else 230.dp
+    val animationHeight = if (isCompactHeight) 150.dp else 220.dp
 
-    val brandPane: @Composable (Modifier) -> Unit = { paneMod ->
-        val updateState by UpdateController.state.collectAsState()
-        val checking = updateState is UpdateState.Checking
+    val updateState by UpdateController.state.collectAsState()
+    val checking = updateState is UpdateState.Checking
 
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = horizontalPad, vertical = verticalPad),
+        horizontalArrangement = Arrangement.spacedBy(paneGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Левая панель: анимация и заголовок строго по центру
         Column(
-            modifier = paneMod
+            modifier = Modifier
+                .weight(0.46f)
                 .fillMaxHeight()
                 .padding(vertical = if (isCompactHeight) 4.dp else 12.dp),
             verticalArrangement = Arrangement.Center,
@@ -216,12 +226,13 @@ private fun LandscapeOrTabletLayout(
                     .fillMaxWidth()
                     .widthIn(max = 460.dp),
             )
-            Spacer(modifier = Modifier.height(if (isCompactHeight) 10.dp else 20.dp))
+            Spacer(modifier = Modifier.height(if (isCompactHeight) 10.dp else 18.dp))
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -229,6 +240,7 @@ private fun LandscapeOrTabletLayout(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
             Box(
                 modifier = Modifier
@@ -238,18 +250,19 @@ private fun LandscapeOrTabletLayout(
                     .padding(top = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                androidx.compose.animation.AnimatedVisibility(visible = checking, enter = fadeIn(), exit = fadeOut()) {
+                AnimatedVisibility(visible = checking, enter = fadeIn(), exit = fadeOut()) {
                     WavyProgressBar(progress = null)
                 }
                 UpdateCheckNotice(state = updateState, textAlign = TextAlign.Center)
             }
         }
-    }
 
-    val controlsPane: @Composable (Modifier) -> Unit = { paneMod ->
+        // Правая панель: кнопки всегда справа (режим для правши включён постоянно)
         Box(
-            modifier = paneMod.fillMaxHeight(),
-            contentAlignment = if (rightHanded) Alignment.CenterEnd else Alignment.CenterStart,
+            modifier = Modifier
+                .weight(0.54f)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center,
         ) {
             Column(
                 modifier = Modifier
@@ -257,6 +270,7 @@ private fun LandscapeOrTabletLayout(
                     .widthIn(max = if (isExpandedTablet) 460.dp else 520.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 ButtonsStack(
                     buttonMinHeight = buttonHeight,
@@ -266,23 +280,6 @@ private fun LandscapeOrTabletLayout(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-        }
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = horizontalPad, vertical = verticalPad),
-        horizontalArrangement = Arrangement.spacedBy(paneGap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Для правши основные кнопки располагаются справа — в зоне удобного хвата
-        if (rightHanded) {
-            brandPane(Modifier.weight(0.46f))
-            controlsPane(Modifier.weight(0.54f))
-        } else {
-            controlsPane(Modifier.weight(0.54f))
-            brandPane(Modifier.weight(0.46f))
         }
     }
 }
@@ -303,7 +300,7 @@ private fun AnimationHeroCard(
             enabled = animationsEnabled,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         )
     }
 }
@@ -316,6 +313,7 @@ private fun ButtonsStack(
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = rememberHaptics()
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(spacing),
@@ -325,11 +323,14 @@ private fun ButtonsStack(
                 label = stringResource(section.titleRes),
                 iconRes = section.iconRes,
                 minHeight = buttonMinHeight,
-                onClick = { onNavigate(section.screen) },
+                onClick = {
+                    haptics.tap()
+                    onNavigate(section.screen)
+                },
             )
         }
 
-        // Нижняя строка: 2 кнопки — слева «НАСТРОЙКИ», справа «ПОДЕЛИТЬСЯ»
+        // Нижняя строка: 2 равные симметричные кнопки — «НАСТРОЙКИ» и «ПОДЕЛИТЬСЯ»
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -340,14 +341,20 @@ private fun ButtonsStack(
                 label = stringResource(R.string.btn_settings),
                 iconRes = R.drawable.ic_settings,
                 minHeight = (buttonMinHeight - 4.dp).coerceAtLeast(46.dp),
-                onClick = { onNavigate(AppScreen.Settings) },
+                onClick = {
+                    haptics.tap()
+                    onNavigate(AppScreen.Settings)
+                },
                 modifier = Modifier.weight(1f),
             )
             UtilityActionButton(
                 label = stringResource(R.string.btn_share),
                 iconRes = R.drawable.ic_share,
                 minHeight = (buttonMinHeight - 4.dp).coerceAtLeast(46.dp),
-                onClick = onShare,
+                onClick = {
+                    haptics.tap()
+                    onShare()
+                },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -414,6 +421,7 @@ private fun UtilityActionButton(
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }

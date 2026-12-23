@@ -144,7 +144,7 @@ fun OpposingTrafficAnimation(
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        val dividerGap = (h * 0.095f).coerceIn(10f, 22f)
+        val dividerGap = (h * 0.14f).coerceIn(22f, 44f)
         val laneH = min((h - dividerGap) / 2f, w * 0.25f)
         val totalH = laneH * 2f + dividerGap
         val startY = (h - totalH) / 2f
@@ -154,7 +154,7 @@ fun OpposingTrafficAnimation(
         val laneRadius = (laneH * 0.10f).coerceIn(6f, 14f)
 
         // --- ВЕРХНЯЯ ПОЛОСА: Ж/Д ПУТЬ С ПОЛУВАГОНАМИ (←) ---
-        val bedH = laneH * 0.88f
+        val bedH = laneH * 0.84f
         val bedTop = railCy - bedH / 2f
         drawRoundRect(
             color = palette.laneBg,
@@ -220,20 +220,20 @@ fun OpposingTrafficAnimation(
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashLen, dashGap)),
         )
 
-        // Деликатные смещённые стрелки-подсказки направлений (← сверху, → снизу)
-        val chevColor = palette.onSurfaceVariant.copy(alpha = 0.48f)
-        val chevSize = (dividerGap * 0.21f).coerceAtLeast(3.5f)
-        val chevStroke = (dividerGap * 0.085f).coerceIn(1.2f, 2.4f)
+        // Деликатные симметричные стрелки-подсказки направлений (← сверху, → снизу)
+        val chevColor = palette.onSurfaceVariant.copy(alpha = 0.56f)
+        val chevSize = (dividerGap * 0.17f).coerceIn(4.5f, 9f)
+        val chevStroke = (dividerGap * 0.065f).coerceIn(1.5f, 2.6f)
         val chevOffsetX = laneH * 0.18f
-        val fractions = floatArrayOf(0.22f, 0.50f, 0.78f)
+        val fractions = floatArrayOf(0.25f, 0.50f, 0.75f)
         fractions.forEach { f ->
             val ax = w * f
-            drawDirectionChevron(ax - chevOffsetX, dividerY - dividerGap * 0.36f, chevSize, -1f, chevColor, chevStroke)
-            drawDirectionChevron(ax + chevOffsetX, dividerY + dividerGap * 0.36f, chevSize, 1f, chevColor, chevStroke)
+            drawDirectionChevron(ax - chevOffsetX, dividerY - dividerGap * 0.28f, chevSize, -1f, chevColor, chevStroke)
+            drawDirectionChevron(ax + chevOffsetX, dividerY + dividerGap * 0.28f, chevSize, 1f, chevColor, chevStroke)
         }
 
         // --- НИЖНЯЯ ПОЛОСА: АВТОДОРОГА С ГРУЗОВЫМИ МАШИНАМИ (→) ---
-        val roadH = laneH * 0.88f
+        val roadH = laneH * 0.84f
         val roadTop = roadCy - roadH / 2f
         drawRoundRect(
             color = palette.laneBg,

@@ -78,6 +78,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -88,6 +89,7 @@ import my.journal.model.AppScreen
 import my.journal.model.SectionMeta
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.ExportRecordDialog
+import my.journal.ui.theme.LocalUiScale
 import my.journal.ui.components.parseExportRecord
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
@@ -481,6 +483,7 @@ private fun SwipeableRecordCard(
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
+    val s = LocalUiScale.current
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             if (value != SwipeToDismissBoxValue.Settled) {
@@ -558,29 +561,38 @@ private fun SwipeableRecordCard(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
             modifier = Modifier
                 .fillMaxWidth()
+                .height(s.dp(74f))
                 .clip(shape)
                 .clickable(onClick = onEdit),
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = s.dp(16f), vertical = s.dp(10f)),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(s.dp(3f), Alignment.CenterVertically),
             ) {
-                Text(
+                AutoScaledText(
                     text = record.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    minFontSize = 9.5.sp,
+                    maxSteps = 10,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 if (record.note.isNotBlank()) {
-                    Text(
+                    AutoScaledText(
                         text = record.note,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        minFontSize = 8.5.sp,
+                        maxSteps = 8,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

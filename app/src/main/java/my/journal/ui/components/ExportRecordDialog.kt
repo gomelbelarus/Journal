@@ -55,6 +55,8 @@ import my.journal.model.ExportOptions
 import my.journal.ui.theme.LocalUiScale
 
 private val RU_LOCALE = Locale("ru", "RU")
+private const val GONDOLA_TRANSPORT = "полувагон"
+private const val GONDOLA_TONNES_PER_UNIT = 69
 
 data class ExportRecordFields(
     val product: String? = null,
@@ -202,9 +204,8 @@ fun parseExportRecord(title: String, note: String): ExportRecordFields {
  *  строка 1 (3): марка продукта | цвет | место отгрузки
  *  строка 2 (4): тара | транспорт | единиц транспорта | количество, т
  *
- * Формат карточки:
- *  - верхняя жирная строка: "7-16-32, 1 полувагон, (69 тонн), процесс"
- *  - нижняя строка (не жирная, ЗАГЛАВНЫЕ): "КРАСНЫЙ, 1 ТРАФ"
+ * Если выбран транспорт «полувагон», автоматически предлагается и подставляется
+ * расчёт тоннажа (единиц × 69 т), но значение всегда можно ввести/изменить вручную.
  */
 @Composable
 fun ExportRecordDialog(
@@ -224,6 +225,9 @@ fun ExportRecordDialog(
     var transport by remember { mutableStateOf(initial?.transport) }
     var transportUnitsRaw by remember { mutableStateOf(initial?.transportUnits.orEmpty()) }
     var quantityRaw by remember { mutableStateOf(initial?.quantity.orEmpty()) }
+    // Хранит последнее автоматически подставленное значение (единиц × 69),
+    // чтобы никогда не перезаписывать введённое пользователем вручную число.
+    var lastAutoQty by remember { mutableStateOf<String?>(null) }
 
     val parsedUnits = transportUnitsRaw.toIntOrNull()
     val isUnitsValid = parsedUnits != null && parsedUnits > 0
@@ -231,6 +235,30 @@ fun ExportRecordDialog(
     val isQtyValid = parsedQty != null && parsedQty > 0.0
     val canSubmit = product != null && color != null && place != null &&
         packaging != null && transport != null && isUnitsValid && isQtyValid
+
+    val suggestedGondolaQty: Int? = if (transport == GONDOLA_TRANSPORT && isUnitsValid) {
+        parsedUnits!! * GONDOLA_TONNES_PER_UNIT
+    } else {
+        null
+    }
+
+    fun applyGondolaSuggestion(nextTransport: String?, nextUnitsRaw: String) {
+        val nextUnits = nextUnitsRaw.toIntOrNull()
+        val nextSuggested = if (nextTransport == GONDOLA_TRANSPORT && nextUnits != null && nextUnits > 0) {
+            (nextUnits * GONDOLA_TONNES_PER_UNIT).toString()
+        } else {
+            null
+        }
+        if (nextSuggested != null) {
+            if (quantityRaw.isEmpty() || quantityRaw == lastAutoQty) {
+                quantityRaw = nextSuggested
+                lastAutoQty = nextSuggested
+            }
+        } else if (lastAutoQty != null && quantityRaw == lastAutoQty) {
+            quantityRaw = ""
+            lastAutoQty = null
+        }
+    }
 
     fun submit() {
         if (!canSubmit) {
@@ -338,7 +366,10 @@ fun ExportRecordDialog(
                             label = "транспорт",
                             selected = transport,
                             options = ExportOptions.transports,
-                            onSelect = { transport = it },
+                            onSelect = { next ->
+                                transport = next
+                                applyGondolaSuggestion(next, transportUnitsRaw)
+                            },
                             modifier = Modifier.weight(0.96f),
                         )
                         LabeledNumericField(
@@ -346,7 +377,10 @@ fun ExportRecordDialog(
                             value = transportUnitsRaw,
                             onValueChange = { raw ->
                                 val filtered = sanitizeIntegerInput(raw)
-                                if (filtered != null) transportUnitsRaw = filtered
+                                if (filtered != null) {
+                                    transportUnitsRaw = filtered
+                                    applyGondolaSuggestion(transport, filtered)
+                                }
                             },
                             keyboardType = KeyboardType.Number,
                             imeAction = ImeAction.Next,
@@ -358,13 +392,60 @@ fun ExportRecordDialog(
                             value = quantityRaw,
                             onValueChange = { raw ->
                                 val filtered = sanitizeDecimalInput(raw)
-                                if (filtered != null) quantityRaw = filtered
+                                if (filtered != null) {
+                                    quantityRaw = filtered
+                                    if (filtered != lastAutoQty) lastAutoQty = null
+                                }
                             },
                             keyboardType = KeyboardType.Decimal,
                             imeAction = ImeAction.Done,
                             onImeAction = { submit() },
                             focusRequester = qtyFocusRequester,
                             modifier = Modifier.weight(1.00f),
+                        )
+                    }
+                }
+
+                // Подсказка / быстрая подстановка для полувагона (1 ед. = 69 т)
+                if (transport == GONDOLA_TRANSPORT) {
+                    val suggestedStr = suggestedGondolaQty?.toString()
+                    if (suggestedGondolaQty != null && quantityRaw != suggestedStr) {
+                        Surface(
+                            shape = RoundedCornerShape(s.dp(12f)),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(s.dp(12f)))
+                                .clickable {
+                                    haptics.confirm()
+                                    quantityRaw = suggestedStr!!
+                                    lastAutoQty = suggestedStr
+                                },
+                        ) {
+                            AutoScaledText(
+                                text = "ПОДСТАВИТЬ: $parsedUnits × 69 = $suggestedGondolaQty Т",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.2.sp,
+                                ),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = s.dp(12f), vertical = s.dp(5f)),
+                            )
+                        }
+                    } else {
+                        val hintText = if (suggestedGondolaQty != null) {
+                            "1 полувагон = 69 т · $parsedUnits × 69 = $suggestedGondolaQty т (можно изменить вручную)"
+                        } else {
+                            "1 полувагон = 69 т · укажите число единиц для авторасчёта"
+                        }
+                        Text(
+                            text = hintText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -409,21 +490,27 @@ fun ExportRecordDialog(
                             )
                         } else {
                             if (topPreview.isNotEmpty()) {
-                                Text(
+                                AutoScaledText(
                                     text = topPreview.joinToString(", "),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    minFontSize = 8.5.sp,
+                                    maxSteps = 9,
                                 )
                             }
                             if (bottomPreview.isNotEmpty()) {
-                                Text(
+                                AutoScaledText(
                                     text = bottomPreview.joinToString(", ").uppercase(RU_LOCALE),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Normal,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    minFontSize = 8.sp,
+                                    maxSteps = 8,
                                 )
                             }
                         }

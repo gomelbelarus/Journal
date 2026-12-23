@@ -99,6 +99,14 @@ object UpdateController {
     /** Встроенный журнал текущей сборки (резерв, если GitHub недоступен или релизы ещё не опубликованы). */
     val builtInChangelog: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "1.5",
+            title = "1.5 (8)",
+            date = "2026-12-23",
+            notes = listOf(
+                "удалена кнопка «ПОДДЕРЖАТЬ ПРОЕКТ» из окна «О ПРИЛОЖЕНИИ»",
+            ),
+        ),
+        ChangelogEntry(
             version = "1.4",
             title = "1.4 (7)",
             date = "2026-12-23",

@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import my.journal.R
 import my.journal.model.AppScreen
 import my.journal.model.MainSections
-import my.journal.ui.components.MeetingArrowsAnimation
+import my.journal.ui.components.OpposingTrafficAnimation
 import my.journal.ui.components.UpdateCheckNotice
 import my.journal.ui.components.WavyProgressBar
 import my.journal.update.UpdateController
@@ -160,7 +160,7 @@ private fun PortraitPhoneLayout(
             textAlign = TextAlign.Start,
         )
 
-        // Верхняя анимация: две стрелки встречаются в центре
+        // Верхняя анимация: полувагоны и грузовые машины во встречных полосах (вид сверху)
         AnimationHeroCard(
             animationsEnabled = animationsEnabled,
             height = 176.dp,
@@ -299,11 +299,11 @@ private fun AnimationHeroCard(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 2.dp,
     ) {
-        MeetingArrowsAnimation(
+        OpposingTrafficAnimation(
             enabled = animationsEnabled,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
         )
     }
 }

@@ -179,8 +179,8 @@ fun SettingsScreen(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                     SwitchRow(
-                        title = "Анимация стрелок",
-                        subtitle = "Встречающиеся стрелки на главном экране",
+                        title = "Анимация транспорта",
+                        subtitle = "Полувагоны и грузовые машины (вид сверху)",
                         checked = settings.animationsEnabled,
                         onCheckedChange = {
                             onSettingsChange(settings.copy(animationsEnabled = it))

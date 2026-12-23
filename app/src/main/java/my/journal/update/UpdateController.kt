@@ -1,0 +1,442 @@
+package my.journal.update
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.SystemClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import my.journal.BuildConfig
+import org.json.JSONArray
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/** Данные о доступном релизе из GitHub Releases. */
+data class ReleaseInfo(
+    val version: String,
+    val apkUrl: String,
+    val sizeBytes: Long,
+    /** SHA-256 файла из GitHub API (asset.digest), если указан. */
+    val sha256: String?,
+    /** Объединённые пункты изменений всех пропущенных версий. */
+    val notes: List<String>,
+)
+
+/** Запись журнала обновлений для просмотра истории в настройках. */
+data class ChangelogEntry(
+    val version: String,
+    val title: String,
+    val date: String,
+    val notes: List<String>,
+)
+
+/** Состояние обновления — общее для всего приложения. */
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data class Checking(val manual: Boolean) : UpdateState
+    data object UpToDate : UpdateState
+    data object CheckError : UpdateState
+    data class Available(val info: ReleaseInfo) : UpdateState
+    data class Downloading(
+        val info: ReleaseInfo,
+        val read: Long,
+        val total: Long,
+        val speedBps: Long,
+        val etaSec: Long,
+    ) : UpdateState
+    data class Ready(val info: ReleaseInfo) : UpdateState
+    data class DownloadError(val info: ReleaseInfo) : UpdateState
+}
+
+/**
+ * Контроллер обновлений из GitHub Releases (по образцу A-Browser / Kucha / GomelBus):
+ * - автопроверка при каждом запуске приложения через 2 секунды (не чаще раза в 20 с, чтобы поворот экрана не перезапускал её);
+ * - ручная проверка в «Настройках» (показывает даже проигнорированную версию);
+ * - объединение журнала изменений всех пропущенных релизов;
+ * - фоновая загрузка со скоростью и ETA, блокировка закрытия до завершения или отмены;
+ * - строгая проверка URL, размера, SHA-256, имени пакета и сертификата подписи;
+ * - установка только по нажатию кнопки «УСТАНОВИТЬ».
+ */
+object UpdateController {
+    private const val AUTO_CHECK_DELAY_MS = 2_000L
+    private const val AUTO_CHECK_COOLDOWN_MS = 20_000L
+    private const val USER_AGENT = "Journal-Android"
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val state: StateFlow<UpdateState> = _state.asStateFlow()
+
+    private val _changelog = MutableStateFlow<List<ChangelogEntry>>(emptyList())
+    val changelog: StateFlow<List<ChangelogEntry>> = _changelog.asStateFlow()
+
+    private val _changelogLoading = MutableStateFlow(false)
+    val changelogLoading: StateFlow<Boolean> = _changelogLoading.asStateFlow()
+
+    private var checkJob: Job? = null
+    private var downloadJob: Job? = null
+    @Volatile private var connection: HttpURLConnection? = null
+    @Volatile private var generation = 0
+    private var lastAutoCheck = 0L
+    private val lock = Any()
+
+    val installedVersion: String get() = BuildConfig.VERSION_NAME
+
+    /** Встроенный журнал текущей сборки (резерв, если GitHub недоступен или релизы ещё не опубликованы). */
+    val builtInChangelog: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "1.0.0",
+            title = "1.0.0 (1)",
+            date = "2026-12-23",
+            notes = listOf(
+                "первый каркас приложения «Журнал» (my.journal) для Android 12+",
+                "material design 3 с динамическими цветами обоев material you",
+                "адаптивная иконка «строки реестра» с монохромным слоем для android 13+",
+                "иконка быстрого запуска в шторке android (quick settings tile)",
+                "поддержка landscape и планшетов с эргономикой для правши",
+                "верхняя анимация двух стрелок, встречающихся в центре",
+                "проверка обновлений из github releases: вручную в настройках и автоматически через 2 секунды после запуска",
+                "окно обновления, загрузка с проверкой sha-256, подписи и журнал изменений как в a-browser",
+            ),
+        ),
+    )
+
+    private fun prefs(context: Context) = context.getSharedPreferences("journal_update", Context.MODE_PRIVATE)
+
+    /** Автоматическая проверка через 2 секунды после запуска приложения. */
+    fun autoCheck(context: Context) {
+        val now = SystemClock.elapsedRealtime()
+        if (lastAutoCheck != 0L && now - lastAutoCheck < AUTO_CHECK_COOLDOWN_MS) return
+        val s = _state.value
+        if (s is UpdateState.Available || s is UpdateState.Downloading || s is UpdateState.Ready || s is UpdateState.DownloadError) {
+            return
+        }
+        lastAutoCheck = now
+        check(context.applicationContext, manual = false, startDelayMs = AUTO_CHECK_DELAY_MS)
+    }
+
+    /** Ручная или автоматическая проверка обновлений строго из GitHub Releases. */
+    fun check(context: Context, manual: Boolean, startDelayMs: Long = 0L) {
+        val app = context.applicationContext
+        val busy = _state.value
+        if (busy is UpdateState.Checking || busy is UpdateState.Downloading || busy is UpdateState.Ready) return
+        checkJob?.cancel()
+        checkJob = scope.launch {
+            if (startDelayMs > 0L) delay(startDelayMs)
+            _state.value = UpdateState.Checking(manual)
+            val started = SystemClock.elapsedRealtime()
+            val result = runCatching { fetchReleases() }
+            // «Червяк» должен успеть плавно пробежать
+            val minMs = if (manual) 1100L else 1200L
+            val elapsed = SystemClock.elapsedRealtime() - started
+            if (elapsed < minMs) delay(minMs - elapsed)
+
+            val parsed = result.getOrElse {
+                _state.value = if (manual) UpdateState.CheckError else UpdateState.Idle
+                return@launch
+            }
+            if (parsed.changelog.isNotEmpty()) {
+                _changelog.value = parsed.changelog
+            }
+            val info = parsed.latestUpdate
+            val ignored = prefs(app).getString("ignored_version", null)
+            _state.value = when {
+                info == null -> if (manual) UpdateState.UpToDate else UpdateState.Idle
+                !manual && ignored != null && !Updater.isNewer(info.version, ignored) -> UpdateState.Idle
+                else -> UpdateState.Available(info)
+            }
+        }
+    }
+
+    /** Загрузка журнала изменений для окна «ЖУРНАЛ ОБНОВЛЕНИЙ» в настройках. */
+    fun loadChangelog() {
+        if (_changelogLoading.value) return
+        _changelogLoading.value = true
+        scope.launch {
+            val result = runCatching { fetchReleases().changelog }
+                .getOrElse { emptyList() }
+            _changelog.value = result.ifEmpty { builtInChangelog }
+            _changelogLoading.value = false
+        }
+    }
+
+    fun clearNotice() {
+        val s = _state.value
+        if (s is UpdateState.UpToDate || s is UpdateState.CheckError) _state.value = UpdateState.Idle
+    }
+
+    /** «ПОЗЖЕ»: скрыть окно без запоминания версии. */
+    fun dismiss() {
+        if (_state.value is UpdateState.Downloading) return
+        _state.value = UpdateState.Idle
+    }
+
+    /** «ИГНОРИРОВАТЬ»: автопроверка больше не предложит эту и более старые версии. */
+    fun ignore(context: Context) {
+        val s = _state.value
+        if (s is UpdateState.Available) {
+            prefs(context).edit().putString("ignored_version", s.info.version).apply()
+        }
+        _state.value = UpdateState.Idle
+    }
+
+    fun cancelDownload() {
+        val s = _state.value as? UpdateState.Downloading ?: return
+        synchronized(lock) { generation++ }
+        downloadJob?.cancel()
+        runCatching { connection?.disconnect() }
+        _state.value = UpdateState.Available(s.info)
+    }
+
+    fun startDownload(context: Context) {
+        val app = context.applicationContext
+        val info = when (val s = _state.value) {
+            is UpdateState.Available -> s.info
+            is UpdateState.DownloadError -> s.info
+            else -> return
+        }
+        val mine = synchronized(lock) { ++generation }
+        _state.value = UpdateState.Downloading(info, 0L, info.sizeBytes, 0L, -1L)
+        downloadJob = scope.launch {
+            val dir = File(app.cacheDir, "updates").apply { mkdirs() }
+            val part = File(dir, "update-$mine.part")
+            try {
+                download(info, part, mine)
+                verifyPackage(app, part)
+                val target = File(dir, Updater.APK_FILE_NAME)
+                synchronized(lock) {
+                    check(mine == generation) { "Отменено" }
+                    target.delete()
+                    check(part.renameTo(target)) { "Не удалось сохранить файл" }
+                    _state.value = UpdateState.Ready(info)
+                }
+            } catch (_: Throwable) {
+                synchronized(lock) {
+                    if (mine == generation && isActive) _state.value = UpdateState.DownloadError(info)
+                }
+            } finally {
+                part.delete()
+                connection = null
+            }
+        }
+    }
+
+    /** Установка — строго по кнопке пользователя «УСТАНОВИТЬ». */
+    fun install(context: Context) {
+        val s = _state.value as? UpdateState.Ready ?: return
+        if (!Updater.canInstall(context)) {
+            Updater.openInstallPermissionSettings(context)
+            return
+        }
+        val apk = Updater.downloadedApk(context)
+        if (!apk.exists()) {
+            _state.value = UpdateState.DownloadError(s.info)
+            return
+        }
+        scope.launch {
+            runCatching { Updater.install(context.applicationContext, apk) }
+                .onFailure { _state.value = UpdateState.DownloadError(s.info) }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+
+    private data class ParsedReleases(
+        val latestUpdate: ReleaseInfo?,
+        val changelog: List<ChangelogEntry>,
+    )
+
+    private suspend fun fetchReleases(): ParsedReleases = withContext(Dispatchers.IO) {
+        val repo = Updater.repo
+        check(repo.contains('/')) { "Репозиторий обновлений не настроен" }
+        val conn = (URL("https://api.github.com/repos/$repo/releases?per_page=50").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", USER_AGENT)
+        }
+        try {
+            if (conn.responseCode == 404) {
+                return@withContext ParsedReleases(null, builtInChangelog)
+            }
+            check(conn.responseCode in 200..299) { "HTTP ${conn.responseCode}" }
+            val arr = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+
+            data class Rel(
+                val version: String,
+                val title: String,
+                val date: String,
+                val body: String,
+                val apk: org.json.JSONObject?,
+            )
+
+            val releases = (0 until arr.length()).map { arr.getJSONObject(it) }
+                .filter { !it.optBoolean("draft") && !it.optBoolean("prerelease") }
+                .map { r ->
+                    val assets = r.optJSONArray("assets")
+                    val apk = assets?.let { a ->
+                        (0 until a.length()).map { a.getJSONObject(it) }
+                            .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                    }
+                    val ver = r.optString("tag_name").removePrefix("v").removePrefix("V")
+                    val title = r.optString("name").takeIf { it.isNotBlank() } ?: ver
+                    val date = r.optString("published_at").take(10)
+                    Rel(ver, title, date, r.optString("body"), apk)
+                }
+
+            val changelogEntries = releases
+                .sortedWith { a, b ->
+                    when {
+                        Updater.isNewer(a.version, b.version) -> -1
+                        a.version == b.version -> 0
+                        else -> 1
+                    }
+                }
+                .map { r ->
+                    ChangelogEntry(
+                        version = r.version,
+                        title = r.title,
+                        date = r.date,
+                        notes = Updater.parseChanges(r.body),
+                    )
+                }
+
+            val newest = releases.filter { it.apk != null }
+                .maxWithOrNull { a, b ->
+                    when {
+                        Updater.isNewer(a.version, b.version) -> 1
+                        a.version == b.version -> 0
+                        else -> -1
+                    }
+                }
+
+            if (newest == null || !Updater.isNewer(newest.version, installedVersion)) {
+                return@withContext ParsedReleases(null, changelogEntries.ifEmpty { builtInChangelog })
+            }
+
+            val apk = newest.apk!!
+            val url = apk.optString("browser_download_url")
+            check(url.startsWith("https://github.com/$repo/releases/download/")) { "Недопустимый адрес APK" }
+
+            // Объединяем изменения всех версий после установленной до новой включительно, без дубликатов
+            val notes = releases
+                .filter { Updater.isNewer(it.version, installedVersion) && !Updater.isNewer(it.version, newest.version) }
+                .sortedWith { a, b -> if (Updater.isNewer(a.version, b.version)) -1 else 1 }
+                .flatMap { Updater.parseChanges(it.body) }
+                .distinctBy { it.lowercase().trimEnd('.', ';', ' ') }
+
+            val sha256 = apk.optString("digest")
+                .takeIf { it.startsWith("sha256:") }
+                ?.removePrefix("sha256:")
+
+            ParsedReleases(
+                latestUpdate = ReleaseInfo(
+                    version = newest.version,
+                    apkUrl = url,
+                    sizeBytes = apk.optLong("size"),
+                    sha256 = sha256,
+                    notes = notes,
+                ),
+                changelog = changelogEntries.ifEmpty { builtInChangelog },
+            )
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun download(info: ReleaseInfo, out: File, mine: Int) {
+        var conn = open(info.apkUrl)
+        var redirects = 0
+        while (conn.responseCode in 300..399 && redirects < 5) {
+            val loc = conn.getHeaderField("Location")
+            conn.disconnect()
+            conn = open(loc)
+            redirects++
+        }
+        connection = conn
+        check(conn.responseCode in 200..299) { "HTTP ${conn.responseCode}" }
+        val total = conn.contentLengthLong.takeIf { it > 0 } ?: info.sizeBytes
+        val hash = MessageDigest.getInstance("SHA-256")
+        var read = 0L
+        var speed = 0L
+        var sampleAt = SystemClock.elapsedRealtime()
+        var sampleBytes = 0L
+        var publishedAt = 0L
+
+        conn.inputStream.use { input ->
+            out.outputStream().use { output ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    if (mine != generation) error("Отменено")
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    output.write(buf, 0, n)
+                    hash.update(buf, 0, n)
+                    read += n
+                    if (total > 0) check(read <= total) { "Файл больше ожидаемого" }
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - sampleAt >= 500) {
+                        val instant = (read - sampleBytes) * 1000 / (now - sampleAt)
+                        speed = if (speed == 0L) instant else (speed * 7 + instant * 3) / 10
+                        sampleAt = now
+                        sampleBytes = read
+                    }
+                    if (now - publishedAt >= 150) {
+                        publishedAt = now
+                        val eta = if (speed > 0 && total > 0) (total - read + speed - 1) / speed else -1L
+                        synchronized(lock) {
+                            if (mine == generation) {
+                                _state.value = UpdateState.Downloading(info, read, total, speed, eta)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        conn.disconnect()
+        check(read > 0L) { "Пустой файл" }
+        if (total > 0) check(read == total) { "Файл загружен не полностью" }
+        val digest = hash.digest().joinToString("") { "%02x".format(it) }
+        info.sha256?.let { check(digest.equals(it, ignoreCase = true)) { "Контрольная сумма SHA-256 не совпала" } }
+    }
+
+    private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
+        instanceFollowRedirects = true
+        connectTimeout = 15_000
+        readTimeout = 20_000
+        setRequestProperty("User-Agent", USER_AGENT)
+    }
+
+    /** Тот же пакет и тот же сертификат подписи, что у установленного приложения. */
+    @Suppress("DEPRECATION")
+    private fun verifyPackage(context: Context, apk: File) {
+        val pm = context.packageManager
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val candidate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageArchiveInfo(apk.path, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            pm.getPackageArchiveInfo(apk.path, flags)
+        }
+        checkNotNull(candidate) { "Файл не является APK" }
+        check(candidate.packageName == context.packageName) { "Несоответствие пакета" }
+
+        val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            pm.getPackageInfo(context.packageName, flags)
+        }
+        val old = installed.signingInfo?.apkContentsSigners.orEmpty().map { it.toCharsString() }.toSet()
+        val new = candidate.signingInfo?.apkContentsSigners.orEmpty().map { it.toCharsString() }.toSet()
+        check(old.isNotEmpty() && old == new) { "Несовпадающая подпись" }
+    }
+}

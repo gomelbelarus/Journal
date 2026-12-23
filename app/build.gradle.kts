@@ -42,9 +42,16 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        val updateRepo = (project.findProperty("journal.updateRepo") as String?)?.trim().orEmpty()
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
+
         vectorDrawables {
             useSupportLibrary = false
         }
+    }
+
+    base {
+        archivesName.set("Journal-${defaultConfig.versionName}")
     }
 
     signingConfigs {

@@ -16,4 +16,10 @@
     <!-- Поделиться -->
     <string name="share_chooser_title">Поделиться приложением «Журнал»</string>
     <string name="share_text">Приложение «Журнал» (my.journal) — учёт отгрузки на экспорт, отгрузки по РБ, склада хлористого калия и прочих перемещений.</string>
+
+    <!-- Обновления -->
+    <string name="update_check_btn">ПРОВЕРИТЬ ОБНОВЛЕНИЯ</string>
+    <string name="update_changelog_btn">ЖУРНАЛ ОБНОВЛЕНИЙ</string>
+    <string name="update_up_to_date">ЭТА ВЕРСИЯ АКТУАЛЬНА</string>
+    <string name="update_check_error">НЕВОЗМОЖНО ПРОВЕРИТЬ</string>
 </resources>

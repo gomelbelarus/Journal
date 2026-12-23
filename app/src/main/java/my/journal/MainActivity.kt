@@ -23,10 +23,12 @@ import my.journal.data.AppPreferences
 import my.journal.data.ThemeMode
 import my.journal.model.AppScreen
 import my.journal.model.sectionMetaFor
+import my.journal.ui.components.UpdateSheetHost
 import my.journal.ui.screens.HomeScreen
 import my.journal.ui.screens.SectionPlaceholderScreen
 import my.journal.ui.screens.SettingsScreen
 import my.journal.ui.theme.JournalTheme
+import my.journal.update.UpdateController
 
 class MainActivity : ComponentActivity() {
 
@@ -37,6 +39,9 @@ class MainActivity : ComponentActivity() {
         preferences = AppPreferences(this)
 
         enableEdgeToEdge()
+
+        // Автоматическая проверка обновлений из GitHub через 2 секунды после запуска
+        UpdateController.autoCheck(this)
 
         setContent {
             var settings by remember { mutableStateOf(preferences.load()) }
@@ -110,8 +115,17 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                // Модальное окно обновления (как в A-Browser / Kucha / GomelBus)
+                UpdateSheetHost()
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // При повторном открытии приложения (с паузой 20 с против перезапуска при повороте)
+        UpdateController.autoCheck(this)
     }
 
     private fun shareApp() {

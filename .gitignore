@@ -18,3 +18,4 @@ keys/*.jks
 keys/*.keystore
 keys/README.txt
 keystore.properties
+.kotlin/

@@ -28,8 +28,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -43,6 +51,10 @@ import my.journal.R
 import my.journal.model.AppScreen
 import my.journal.model.MainSections
 import my.journal.ui.components.MeetingArrowsAnimation
+import my.journal.ui.components.UpdateCheckNotice
+import my.journal.ui.components.WavyProgressBar
+import my.journal.update.UpdateController
+import my.journal.update.UpdateState
 
 @Composable
 fun HomeScreen(
@@ -95,6 +107,8 @@ private fun PortraitPhoneLayout(
     onShare: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
+    val updateState by UpdateController.state.collectAsState()
+    val checking = updateState is UpdateState.Checking
 
     Column(
         modifier = Modifier
@@ -103,16 +117,39 @@ private fun PortraitPhoneLayout(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Компактный заголовок приложения
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground,
+        // Компактный заголовок приложения + «червяк» автопроверки обновлений (через 2 сек после запуска)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 6.dp, bottom = 2.dp),
-            textAlign = TextAlign.Start,
-        )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Start,
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 16.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = checking,
+                    modifier = Modifier.fillMaxWidth(),
+                    enter = expandHorizontally(
+                        spring(dampingRatio = 0.8f, stiffness = 300f),
+                        expandFrom = Alignment.End,
+                    ) + fadeIn(),
+                    exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                ) {
+                    WavyProgressBar(progress = null)
+                }
+                UpdateCheckNotice(state = updateState)
+            }
+        }
         Text(
             text = stringResource(R.string.app_subtitle),
             style = MaterialTheme.typography.bodyMedium,
@@ -162,6 +199,9 @@ private fun LandscapeOrTabletLayout(
     val animationHeight = if (isCompactHeight) 150.dp else 230.dp
 
     val brandPane: @Composable (Modifier) -> Unit = { paneMod ->
+        val updateState by UpdateController.state.collectAsState()
+        val checking = updateState is UpdateState.Checking
+
         Column(
             modifier = paneMod
                 .fillMaxHeight()
@@ -190,6 +230,19 @@ private fun LandscapeOrTabletLayout(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 260.dp)
+                    .heightIn(min = 20.dp)
+                    .padding(top = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.animation.AnimatedVisibility(visible = checking, enter = fadeIn(), exit = fadeOut()) {
+                    WavyProgressBar(progress = null)
+                }
+                UpdateCheckNotice(state = updateState, textAlign = TextAlign.Center)
+            }
         }
     }
 

@@ -29,6 +29,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -40,6 +41,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,12 +51,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import my.journal.BuildConfig
 import my.journal.R
 import my.journal.data.AppSettings
 import my.journal.data.ThemeMode
 import my.journal.tile.JournalTileService
+import my.journal.ui.components.ChangelogSheet
+import my.journal.ui.components.UpdateCheckNotice
+import my.journal.ui.components.WavyProgressBar
+import my.journal.update.UpdateController
+import my.journal.update.UpdateState
+import my.journal.update.Updater
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,6 +75,11 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var showTileInstructions by remember { mutableStateOf(false) }
+    var showChangelog by remember { mutableStateOf(false) }
+    val updateState by UpdateController.state.collectAsState()
+    val changelogEntries by UpdateController.changelog.collectAsState()
+    val changelogLoading by UpdateController.changelogLoading.collectAsState()
+    val checking = updateState is UpdateState.Checking
 
     Scaffold(
         modifier = modifier
@@ -207,6 +221,76 @@ fun SettingsScreen(
                     }
                 }
 
+                // Обновления из GitHub Releases
+                SettingsCard(title = "Обновления") {
+                    InfoLine("Установлено", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                    InfoLine("Источник", "GitHub · ${Updater.repo}")
+                    Text(
+                        text = "Автоматическая проверка выполняется через 2 секунды после запуска приложения.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (checking) {
+                            WavyProgressBar(progress = null)
+                        } else {
+                            UpdateCheckNotice(
+                                state = updateState,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = { UpdateController.check(context, manual = true) },
+                        enabled = !checking,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_update),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.update_check_btn),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            UpdateController.loadChangelog()
+                            showChangelog = true
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_changelog),
+                            contentDescription = null,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = stringResource(R.string.update_changelog_btn),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+
                 // О приложении
                 SettingsCard(title = "О приложении") {
                     InfoLine("Название", stringResource(R.string.app_name))
@@ -219,6 +303,14 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
         }
+    }
+
+    if (showChangelog) {
+        ChangelogSheet(
+            entries = changelogEntries.ifEmpty { UpdateController.builtInChangelog },
+            loading = changelogLoading,
+            onDismiss = { showChangelog = false },
+        )
     }
 
     if (showTileInstructions) {

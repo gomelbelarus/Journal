@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fallback palette (overridden on API 31+ by values-v31 / values-night-v31 Material You system colors) -->
+    <color name="ic_launcher_background">#E2ECE5</color>
+    <color name="ic_launcher_foreground">#224634</color>
+</resources>

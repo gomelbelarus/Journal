@@ -1,0 +1,20 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+!releases/.gitkeep
+
+# Signing secrets — NEVER commit to GitHub
+keys/*.p12
+keys/*.jks
+keys/*.keystore
+keys/README.txt
+keystore.properties

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Журнал</string>
+    <string name="app_subtitle">Учёт отгрузок и перемещений</string>
+    <string name="tile_label">Журнал</string>
+    <string name="tile_subtitle">Открыть</string>
+
+    <!-- Кнопки главного экрана (прописными буквами) -->
+    <string name="btn_export">ОТГРУЗКА НА ЭКСПОРТ</string>
+    <string name="btn_local_rb">ОТГРУЗКА ПО РБ</string>
+    <string name="btn_potash_warehouse">СКЛАД ХЛОРИСТОГО КАЛИЯ</string>
+    <string name="btn_other_transfers">ПРОЧИЕ ПЕРЕМЕЩЕНИЯ</string>
+    <string name="btn_settings">НАСТРОЙКИ</string>
+    <string name="btn_share">ПОДЕЛИТЬСЯ</string>
+
+    <!-- Поделиться -->
+    <string name="share_chooser_title">Поделиться приложением «Журнал»</string>
+    <string name="share_text">Приложение «Журнал» (my.journal) — учёт отгрузки на экспорт, отгрузки по РБ, склада хлористого калия и прочих перемещений.</string>
+</resources>

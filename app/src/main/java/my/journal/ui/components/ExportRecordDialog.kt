@@ -59,14 +59,19 @@ data class ExportRecordFields(
     val place: String? = null,
     val packaging: String? = null,
     val transport: String? = null,
+    val transportUnits: String = "",
     val quantity: String = "",
 )
 
+private val UNITS_SUFFIX_REGEX = Regex("""^(.+?)\s*\((\d+)\s*ед\.\)$""")
+private val QUANTITY_TOKEN_REGEX = Regex("""^(\d+(?:[.,]\d+)?)\s*т$""")
+
 /**
  * Разбирает существующую запись раздела «ОТГРУЗКА НА ЭКСПОРТ» для редактирования.
- * Поддерживает оба формата:
- *  - новый (v1.11+): title = "марка · количество т · транспорт · место", note = "цвет · тара"
- *  - прежний (v1.8–v1.10): title = "марка · количество т", note = "цвет · место · тара · транспорт"
+ * Поддерживает все форматы:
+ *  - v1.12+: title = "марка · количество т · транспорт (N ед.) · место", note = "цвет · тара"
+ *  - v1.11:  title = "марка · количество т · транспорт · место", note = "цвет · тара"
+ *  - v1.8–v1.10: title = "марка · количество т", note = "цвет · место · тара · транспорт"
  */
 fun parseExportRecord(title: String, note: String): ExportRecordFields {
     val allParts = (title.split(" · ") + note.split(" · "))
@@ -77,9 +82,28 @@ fun parseExportRecord(title: String, note: String): ExportRecordFields {
     val color = allParts.firstOrNull { it in ExportOptions.colors }
     val place = allParts.firstOrNull { it in ExportOptions.places }
     val packaging = allParts.firstOrNull { it in ExportOptions.packaging }
-    val transport = allParts.firstOrNull { it in ExportOptions.transports }
-    val qtyPart = allParts.firstOrNull { it.endsWith(" т") && it.removeSuffix(" т").trim().replace(',', '.').toDoubleOrNull() != null }
-    val qty = qtyPart?.removeSuffix(" т")?.trim().orEmpty()
+
+    var transport: String? = null
+    var transportUnits = ""
+    for (part in allParts) {
+        if (part in ExportOptions.transports) {
+            transport = part
+            break
+        }
+        val match = UNITS_SUFFIX_REGEX.matchEntire(part)
+        if (match != null) {
+            val baseTransport = match.groupValues[1].trim()
+            if (baseTransport in ExportOptions.transports) {
+                transport = baseTransport
+                transportUnits = match.groupValues[2]
+                break
+            }
+        }
+    }
+
+    val qty = allParts.firstNotNullOfOrNull { part ->
+        QUANTITY_TOKEN_REGEX.matchEntire(part)?.groupValues?.get(1)
+    }.orEmpty()
 
     return ExportRecordFields(
         product = product,
@@ -87,18 +111,19 @@ fun parseExportRecord(title: String, note: String): ExportRecordFields {
         place = place,
         packaging = packaging,
         transport = transport,
+        transportUnits = transportUnits,
         quantity = qty,
     )
 }
 
 /**
  * Окно добавления / редактирования записи для раздела «ОТГРУЗКА НА ЭКСПОРТ»:
- * 6 компактных кнопок в 2 строки по 3 в ряд (невысокие широкие кнопки, текст в 1 строку):
- *  строка 1: марка продукта | цвет | место отгрузки
- *  строка 2: тара | транспорт | количество, т (ввод цифрами вручную)
+ * 7 компактных кнопок в 2 строки (невысокие кнопки, текст в 1 строку):
+ *  строка 1 (3): марка продукта | цвет | место отгрузки
+ *  строка 2 (4): тара | транспорт | единиц транспорта | количество, т
  *
  * Формат карточки:
- *  - верхняя жирная строка: "<марка> · <количество> т · <транспорт> · <место>"
+ *  - верхняя жирная строка: "<марка> · <количество> т · <транспорт> (<N> ед.) · <место>"
  *  - нижняя строка: "<цвет> · <тара>"
  */
 @Composable
@@ -110,18 +135,22 @@ fun ExportRecordDialog(
 ) {
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
+    val qtyFocusRequester = remember { FocusRequester() }
 
     var product by remember { mutableStateOf(initial?.product) }
     var color by remember { mutableStateOf(initial?.color) }
     var place by remember { mutableStateOf(initial?.place) }
     var packaging by remember { mutableStateOf(initial?.packaging) }
     var transport by remember { mutableStateOf(initial?.transport) }
+    var transportUnitsRaw by remember { mutableStateOf(initial?.transportUnits.orEmpty()) }
     var quantityRaw by remember { mutableStateOf(initial?.quantity.orEmpty()) }
 
+    val parsedUnits = transportUnitsRaw.toIntOrNull()
+    val isUnitsValid = parsedUnits != null && parsedUnits > 0
     val parsedQty = quantityRaw.replace(',', '.').toDoubleOrNull()
     val isQtyValid = parsedQty != null && parsedQty > 0.0
     val canSubmit = product != null && color != null && place != null &&
-        packaging != null && transport != null && isQtyValid
+        packaging != null && transport != null && isUnitsValid && isQtyValid
 
     fun submit() {
         if (!canSubmit) {
@@ -129,7 +158,8 @@ fun ExportRecordDialog(
             return
         }
         val qtyDisplay = quantityRaw.trim().trimEnd(',', '.')
-        val title = "${product!!} · $qtyDisplay т · ${transport!!} · ${place!!}"
+        val transportDisplay = "${transport!!} (${parsedUnits!!} ед.)"
+        val title = "${product!!} · $qtyDisplay т · $transportDisplay · ${place!!}"
         val note = "${color!!} · ${packaging!!}"
         onConfirm(title, note)
     }
@@ -145,7 +175,7 @@ fun ExportRecordDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = s.dp(10f))
-                .widthIn(max = 760.dp),
+                .widthIn(max = 780.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -179,7 +209,7 @@ fun ExportRecordDialog(
                     maxLines = 1,
                 )
 
-                // 2 строки по 3 невысокие широкие кнопки (без переносов и обрезки)
+                // 2 строки: 3 кнопки + 4 кнопки (с «единиц транспорта» перед «количество, т»)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
@@ -213,7 +243,7 @@ fun ExportRecordDialog(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
+                        horizontalArrangement = Arrangement.spacedBy(s.dp(5f)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CompactDropdownButton(
@@ -221,24 +251,39 @@ fun ExportRecordDialog(
                             selected = packaging,
                             options = ExportOptions.packaging,
                             onSelect = { packaging = it },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(0.74f),
                         )
                         CompactDropdownButton(
                             placeholder = "транспорт",
                             selected = transport,
                             options = ExportOptions.transports,
                             onSelect = { transport = it },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(0.96f),
                         )
-                        CompactQuantityField(
+                        CompactNumericField(
+                            placeholder = "единиц транспорта",
+                            value = transportUnitsRaw,
+                            onValueChange = { raw ->
+                                val filtered = sanitizeIntegerInput(raw)
+                                if (filtered != null) transportUnitsRaw = filtered
+                            },
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next,
+                            onImeAction = { qtyFocusRequester.requestFocus() },
+                            modifier = Modifier.weight(1.30f),
+                        )
+                        CompactNumericField(
                             placeholder = "количество, т",
                             value = quantityRaw,
                             onValueChange = { raw ->
                                 val filtered = sanitizeDecimalInput(raw)
                                 if (filtered != null) quantityRaw = filtered
                             },
-                            onDone = { submit() },
-                            modifier = Modifier.weight(1f),
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done,
+                            onImeAction = { submit() },
+                            focusRequester = qtyFocusRequester,
+                            modifier = Modifier.weight(1.00f),
                         )
                     }
                 }
@@ -247,7 +292,12 @@ fun ExportRecordDialog(
                 val topPreview = buildList {
                     product?.let { add(it) }
                     if (isQtyValid) add("${quantityRaw.trim().trimEnd(',', '.')} т")
-                    transport?.let { add(it) }
+                    if (transport != null && isUnitsValid) {
+                        add("${transport!!} (${parsedUnits!!} ед.)")
+                    } else {
+                        transport?.let { add(it) }
+                        if (isUnitsValid) add("${parsedUnits!!} ед.")
+                    }
                     place?.let { add(it) }
                 }
                 val bottomPreview = buildList {
@@ -268,7 +318,7 @@ fun ExportRecordDialog(
                     ) {
                         if (topPreview.isEmpty() && bottomPreview.isEmpty()) {
                             Text(
-                                text = "Выберите все параметры и введите количество в тоннах",
+                                text = "Выберите все параметры, укажите единицы транспорта и тоннаж",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -389,7 +439,7 @@ private fun CompactDropdownButton(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = s.dp(6f), vertical = s.dp(2f)),
+                    .padding(horizontal = s.dp(5f), vertical = s.dp(2f)),
                 contentAlignment = Alignment.Center,
             ) {
                 AutoScaledText(
@@ -403,8 +453,8 @@ private fun CompactDropdownButton(
                     color = fg,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    minFontSize = 7.5.sp,
-                    maxSteps = 9,
+                    minFontSize = 7.0.sp,
+                    maxSteps = 10,
                 )
             }
         }
@@ -441,15 +491,17 @@ private fun CompactDropdownButton(
 }
 
 @Composable
-private fun CompactQuantityField(
+private fun CompactNumericField(
     placeholder: String,
     value: String,
     onValueChange: (String) -> Unit,
-    onDone: () -> Unit,
+    keyboardType: KeyboardType,
+    imeAction: ImeAction,
+    onImeAction: () -> Unit,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val s = LocalUiScale.current
-    val focusRequester = remember { FocusRequester() }
     val isFilled = value.isNotBlank()
     val bg = if (isFilled) {
         MaterialTheme.colorScheme.secondaryContainer
@@ -474,7 +526,7 @@ private fun CompactQuantityField(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = s.dp(6f), vertical = s.dp(2f)),
+                .padding(horizontal = s.dp(5f), vertical = s.dp(2f)),
             contentAlignment = Alignment.Center,
         ) {
             if (value.isEmpty()) {
@@ -489,8 +541,8 @@ private fun CompactQuantityField(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    minFontSize = 7.5.sp,
-                    maxSteps = 9,
+                    minFontSize = 7.0.sp,
+                    maxSteps = 10,
                 )
             }
             BasicTextField(
@@ -505,16 +557,25 @@ private fun CompactQuantityField(
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Decimal,
-                    imeAction = ImeAction.Done,
+                    keyboardType = keyboardType,
+                    imeAction = imeAction,
                 ),
-                keyboardActions = KeyboardActions(onDone = { onDone() }),
+                keyboardActions = KeyboardActions(
+                    onNext = { onImeAction() },
+                    onDone = { onImeAction() },
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
             )
         }
     }
+}
+
+/** Разрешает ввод только целых положительных чисел (количество единиц транспорта). */
+private fun sanitizeIntegerInput(raw: String): String? {
+    if (raw.length > 5) return null
+    return if (raw.all { it.isDigit() }) raw else null
 }
 
 /** Разрешает ввод только положительных десятичных чисел (цифры и одна точка или запятая). */

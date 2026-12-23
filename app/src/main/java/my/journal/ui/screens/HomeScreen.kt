@@ -399,7 +399,7 @@ private fun AnimationHeroCard(
         tonalElevation = 1.dp,
     ) {
         OpposingTrafficAnimation(
-            animationsEnabled = animationsEnabled,
+            enabled = animationsEnabled,
             modifier = Modifier.fillMaxSize(),
         )
     }

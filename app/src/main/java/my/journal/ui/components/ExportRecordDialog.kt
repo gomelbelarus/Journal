@@ -55,7 +55,7 @@ import my.journal.ui.theme.LocalUiScale
 
 /**
  * Окно добавления новой записи для раздела «ОТГРУЗКА НА ЭКСПОРТ»:
- * 6 компактных кнопок в 2 строки по 3 в ряд (текст внутри маленькими строчными буквами):
+ * 6 компактных кнопок в 2 строки по 3 в ряд (невысокие широкие кнопки, текст в 1 строку):
  *  строка 1: марка продукта | цвет | место отгрузки
  *  строка 2: тара | транспорт | количество, т (ввод цифрами вручную)
  */
@@ -100,28 +100,28 @@ fun ExportRecordDialog(
             tonalElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = s.dp(8f))
-                .widthIn(max = 780.dp),
+                .padding(horizontal = s.dp(10f))
+                .widthIn(max = 760.dp),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = s.dp(12f), vertical = s.dp(16f)),
+                    .padding(horizontal = s.dp(14f), vertical = s.dp(16f)),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(s.dp(12f)),
+                verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
             ) {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(s.dp(42f)),
+                    modifier = Modifier.size(s.dp(40f)),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             painter = painterResource(R.drawable.ic_add),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(s.dp(22f)),
+                            modifier = Modifier.size(s.dp(20f)),
                         )
                     }
                 }
@@ -135,60 +135,71 @@ fun ExportRecordDialog(
                     maxLines = 1,
                 )
 
-                // Один ряд из 6 компактных элементов слева направо
-                Row(
+                // 2 строки по 3 невысокие широкие кнопки (без переносов и обрезки)
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(s.dp(4f)),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
                 ) {
-                    CompactDropdownButton(
-                        placeholder = "марка продукта",
-                        selected = product,
-                        options = ExportOptions.products,
-                        onSelect = { product = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                    CompactDropdownButton(
-                        placeholder = "цвет",
-                        selected = color,
-                        options = ExportOptions.colors,
-                        onSelect = { color = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                    CompactDropdownButton(
-                        placeholder = "место отгрузки",
-                        selected = place,
-                        options = ExportOptions.places,
-                        onSelect = { place = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                    CompactDropdownButton(
-                        placeholder = "тара",
-                        selected = packaging,
-                        options = ExportOptions.packaging,
-                        onSelect = { packaging = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                    CompactDropdownButton(
-                        placeholder = "транспорт",
-                        selected = transport,
-                        options = ExportOptions.transports,
-                        onSelect = { transport = it },
-                        modifier = Modifier.weight(1f),
-                    )
-                    CompactQuantityField(
-                        placeholder = "количество, т",
-                        value = quantityRaw,
-                        onValueChange = { raw ->
-                            val filtered = sanitizeDecimalInput(raw)
-                            if (filtered != null) quantityRaw = filtered
-                        },
-                        onDone = { submit() },
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CompactDropdownButton(
+                            placeholder = "марка продукта",
+                            selected = product,
+                            options = ExportOptions.products,
+                            onSelect = { product = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                        CompactDropdownButton(
+                            placeholder = "цвет",
+                            selected = color,
+                            options = ExportOptions.colors,
+                            onSelect = { color = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                        CompactDropdownButton(
+                            placeholder = "место отгрузки",
+                            selected = place,
+                            options = ExportOptions.places,
+                            onSelect = { place = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CompactDropdownButton(
+                            placeholder = "тара",
+                            selected = packaging,
+                            options = ExportOptions.packaging,
+                            onSelect = { packaging = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                        CompactDropdownButton(
+                            placeholder = "транспорт",
+                            selected = transport,
+                            options = ExportOptions.transports,
+                            onSelect = { transport = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                        CompactQuantityField(
+                            placeholder = "количество, т",
+                            value = quantityRaw,
+                            onValueChange = { raw ->
+                                val filtered = sanitizeDecimalInput(raw)
+                                if (filtered != null) quantityRaw = filtered
+                            },
+                            onDone = { submit() },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
 
-                // Полная читаемая сводка выбранных значений под рядом кнопок
+                // Полная читаемая сводка выбранных значений под кнопками
                 val parts = buildList {
                     product?.let { add(it) }
                     color?.let { add(it) }
@@ -234,7 +245,7 @@ fun ExportRecordDialog(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = s.dp(46f)),
+                            .heightIn(min = s.dp(44f)),
                         contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = s.dp(8f)),
                         shape = RoundedCornerShape(s.dp(16f)),
                     ) {
@@ -250,7 +261,7 @@ fun ExportRecordDialog(
                         enabled = canSubmit,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = s.dp(46f)),
+                            .heightIn(min = s.dp(44f)),
                         contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = s.dp(8f)),
                         shape = RoundedCornerShape(s.dp(16f)),
                     ) {
@@ -305,7 +316,7 @@ private fun CompactDropdownButton(
             border = BorderStroke(if (expanded) 1.5.dp else 1.dp, borderColor),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(s.dp(50f))
+                .height(s.dp(38f))
                 .clip(RoundedCornerShape(s.dp(12f)))
                 .clickable {
                     haptics.tap()
@@ -315,22 +326,22 @@ private fun CompactDropdownButton(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = s.dp(3f), vertical = s.dp(4f)),
+                    .padding(horizontal = s.dp(6f), vertical = s.dp(2f)),
                 contentAlignment = Alignment.Center,
             ) {
                 AutoScaledText(
                     text = selected ?: placeholder,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        lineHeight = 11.5.sp,
+                        fontSize = 11.5.sp,
+                        lineHeight = 13.sp,
                         letterSpacing = 0.sp,
                         fontWeight = if (isFilled) FontWeight.SemiBold else FontWeight.Medium,
                     ),
                     color = fg,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    minFontSize = 6.5.sp,
-                    maxSteps = 10,
+                    maxLines = 1,
+                    minFontSize = 7.5.sp,
+                    maxSteps = 9,
                 )
             }
         }
@@ -393,30 +404,30 @@ private fun CompactQuantityField(
         color = bg,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
-            .height(s.dp(50f))
+            .height(s.dp(38f))
             .clip(RoundedCornerShape(s.dp(12f)))
             .clickable { focusRequester.requestFocus() },
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = s.dp(3f), vertical = s.dp(4f)),
+                .padding(horizontal = s.dp(6f), vertical = s.dp(2f)),
             contentAlignment = Alignment.Center,
         ) {
             if (value.isEmpty()) {
                 AutoScaledText(
                     text = placeholder,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        lineHeight = 11.5.sp,
+                        fontSize = 11.5.sp,
+                        lineHeight = 13.sp,
                         letterSpacing = 0.sp,
                         fontWeight = FontWeight.Medium,
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    minFontSize = 6.5.sp,
-                    maxSteps = 10,
+                    maxLines = 1,
+                    minFontSize = 7.5.sp,
+                    maxSteps = 9,
                 )
             }
             BasicTextField(
@@ -424,7 +435,7 @@ private fun CompactQuantityField(
                 onValueChange = onValueChange,
                 singleLine = true,
                 textStyle = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = (11.5f * s.font).sp,
+                    fontSize = (12f * s.font).sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     textAlign = TextAlign.Center,

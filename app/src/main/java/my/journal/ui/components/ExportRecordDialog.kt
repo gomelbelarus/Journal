@@ -49,9 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.util.Locale
 import my.journal.R
 import my.journal.model.ExportOptions
 import my.journal.ui.theme.LocalUiScale
+
+private val RU_LOCALE = Locale("ru", "RU")
 
 data class ExportRecordFields(
     val product: String? = null,
@@ -63,46 +66,123 @@ data class ExportRecordFields(
     val quantity: String = "",
 )
 
-private val UNITS_SUFFIX_REGEX = Regex("""^(.+?)\s*\((\d+)\s*ед\.\)$""")
-private val QUANTITY_TOKEN_REGEX = Regex("""^(\d+(?:[.,]\d+)?)\s*т$""")
+private val UNITS_SUFFIX_REGEX = Regex("""^(.+?)\s*\((\d+)\s*ед\.\)$""", RegexOption.IGNORE_CASE)
+private val LEADING_COUNT_TRANSPORT_REGEX = Regex("""^(\d+)\s+(.+)$""")
+private val QUANTITY_TONNES_REGEX = Regex("""^\(?(\d+(?:[.,]\d+)?)\s*(?:тонна|тонны|тонн|т)\)?$""", RegexOption.IGNORE_CASE)
+
+/** Склоняет название транспорта по количеству единиц (например: 1 полувагон, 2 полувагона, 5 полувагонов). */
+private fun declineTransport(transport: String, count: Int): String {
+    val mod100 = count % 100
+    val mod10 = count % 10
+    val isOne = mod10 == 1 && mod100 != 11
+    val isFew = mod10 in 2..4 && mod100 !in 12..14
+    return when (transport) {
+        "полувагон" -> when {
+            isOne -> "полувагон"
+            isFew -> "полувагона"
+            else -> "полувагонов"
+        }
+        "крытый" -> if (isOne) "крытый" else "крытых"
+        "хоппер" -> when {
+            isOne -> "хоппер"
+            isFew -> "хоппера"
+            else -> "хопперов"
+        }
+        "автотранспорт" -> if (isOne) "автотранспорт" else "автотранспорта"
+        "танк" -> when {
+            isOne -> "танк"
+            isFew -> "танка"
+            else -> "танков"
+        }
+        else -> transport
+    }
+}
+
+/** Склоняет слово «тонна» по значению количества (поддерживает целые и дробные числа). */
+private fun declineTonnes(qtyRaw: String): String {
+    val normalized = qtyRaw.trim().trimEnd(',', '.')
+    if (normalized.contains(',') || normalized.contains('.')) return "тонны"
+    val value = normalized.toIntOrNull() ?: return "тонн"
+    val mod100 = value % 100
+    val mod10 = value % 10
+    return when {
+        mod10 == 1 && mod100 != 11 -> "тонна"
+        mod10 in 2..4 && mod100 !in 12..14 -> "тонны"
+        else -> "тонн"
+    }
+}
+
+/** Сопоставляет склонённую форму транспорта с базовым значением из ExportOptions.transports. */
+private fun matchBaseTransport(raw: String): String? {
+    val lower = raw.trim().lowercase(RU_LOCALE)
+    return when {
+        lower in listOf("полувагон", "полувагона", "полувагонов") -> "полувагон"
+        lower in listOf("крытый", "крытых") -> "крытый"
+        lower in listOf("хоппер", "хоппера", "хопперов") -> "хоппер"
+        lower in listOf("автотранспорт", "автотранспорта") -> "автотранспорт"
+        lower in listOf("танк", "танка", "танков") -> "танк"
+        else -> ExportOptions.transports.firstOrNull { it.equals(lower, ignoreCase = true) }
+    }
+}
 
 /**
  * Разбирает существующую запись раздела «ОТГРУЗКА НА ЭКСПОРТ» для редактирования.
  * Поддерживает все форматы:
- *  - v1.12+: title = "марка · количество т · транспорт (N ед.) · место", note = "цвет · тара"
- *  - v1.11:  title = "марка · количество т · транспорт · место", note = "цвет · тара"
- *  - v1.8–v1.10: title = "марка · количество т", note = "цвет · место · тара · транспорт"
+ *  - v1.13+: title = "7-16-32, 1 полувагон, (69 тонн), процесс", note = "КРАСНЫЙ, 1 ТРАФ"
+ *  - v1.12:  title = "7-16-32 · 69 т · полувагон (1 ед.) · процесс", note = "Красный · 1 траф"
+ *  - v1.11:  title = "7-16-32 · 69 т · полувагон · процесс", note = "Красный · 1 траф"
+ *  - v1.8–v1.10: title = "7-16-32 · 69 т", note = "Красный · процесс · 1 траф · полувагон"
  */
 fun parseExportRecord(title: String, note: String): ExportRecordFields {
-    val allParts = (title.split(" · ") + note.split(" · "))
+    val titleParts = if (" · " in title) title.split(" · ") else title.split(", ")
+    val noteParts = if (" · " in note) note.split(" · ") else note.split(", ")
+    val allParts = (titleParts + noteParts)
         .map { it.trim() }
         .filter { it.isNotEmpty() }
 
-    val product = allParts.firstOrNull { it in ExportOptions.products }
-    val color = allParts.firstOrNull { it in ExportOptions.colors }
-    val place = allParts.firstOrNull { it in ExportOptions.places }
-    val packaging = allParts.firstOrNull { it in ExportOptions.packaging }
+    val product = allParts.firstNotNullOfOrNull { p ->
+        ExportOptions.products.firstOrNull { it.equals(p, ignoreCase = true) }
+    }
+    val color = allParts.firstNotNullOfOrNull { p ->
+        ExportOptions.colors.firstOrNull { it.equals(p, ignoreCase = true) }
+    }
+    val place = allParts.firstNotNullOfOrNull { p ->
+        ExportOptions.places.firstOrNull { it.equals(p, ignoreCase = true) }
+    }
+    val packaging = allParts.firstNotNullOfOrNull { p ->
+        ExportOptions.packaging.firstOrNull { it.equals(p, ignoreCase = true) }
+    }
 
     var transport: String? = null
     var transportUnits = ""
     for (part in allParts) {
-        if (part in ExportOptions.transports) {
-            transport = part
-            break
-        }
-        val match = UNITS_SUFFIX_REGEX.matchEntire(part)
-        if (match != null) {
-            val baseTransport = match.groupValues[1].trim()
-            if (baseTransport in ExportOptions.transports) {
-                transport = baseTransport
-                transportUnits = match.groupValues[2]
+        val leadingMatch = LEADING_COUNT_TRANSPORT_REGEX.matchEntire(part)
+        if (leadingMatch != null) {
+            val base = matchBaseTransport(leadingMatch.groupValues[2])
+            if (base != null) {
+                transport = base
+                transportUnits = leadingMatch.groupValues[1]
                 break
             }
+        }
+        val suffixMatch = UNITS_SUFFIX_REGEX.matchEntire(part)
+        if (suffixMatch != null) {
+            val base = matchBaseTransport(suffixMatch.groupValues[1])
+            if (base != null) {
+                transport = base
+                transportUnits = suffixMatch.groupValues[2]
+                break
+            }
+        }
+        val direct = matchBaseTransport(part)
+        if (direct != null) {
+            transport = direct
+            break
         }
     }
 
     val qty = allParts.firstNotNullOfOrNull { part ->
-        QUANTITY_TOKEN_REGEX.matchEntire(part)?.groupValues?.get(1)
+        QUANTITY_TONNES_REGEX.matchEntire(part)?.groupValues?.get(1)
     }.orEmpty()
 
     return ExportRecordFields(
@@ -118,13 +198,13 @@ fun parseExportRecord(title: String, note: String): ExportRecordFields {
 
 /**
  * Окно добавления / редактирования записи для раздела «ОТГРУЗКА НА ЭКСПОРТ»:
- * 7 компактных кнопок в 2 строки (невысокие кнопки, текст в 1 строку):
+ * 7 компактных кнопок в 2 строки с постоянной подписью сверху каждой кнопки:
  *  строка 1 (3): марка продукта | цвет | место отгрузки
  *  строка 2 (4): тара | транспорт | единиц транспорта | количество, т
  *
  * Формат карточки:
- *  - верхняя жирная строка: "<марка> · <количество> т · <транспорт> (<N> ед.) · <место>"
- *  - нижняя строка: "<цвет> · <тара>"
+ *  - верхняя жирная строка: "7-16-32, 1 полувагон, (69 тонн), процесс"
+ *  - нижняя строка (не жирная, ЗАГЛАВНЫЕ): "КРАСНЫЙ, 1 ТРАФ"
  */
 @Composable
 fun ExportRecordDialog(
@@ -158,9 +238,10 @@ fun ExportRecordDialog(
             return
         }
         val qtyDisplay = quantityRaw.trim().trimEnd(',', '.')
-        val transportDisplay = "${transport!!} (${parsedUnits!!} ед.)"
-        val title = "${product!!} · $qtyDisplay т · $transportDisplay · ${place!!}"
-        val note = "${color!!} · ${packaging!!}"
+        val transportDisplay = "${parsedUnits!!} ${declineTransport(transport!!, parsedUnits)}"
+        val qtyLabel = "($qtyDisplay ${declineTonnes(qtyDisplay)})"
+        val title = "${product!!}, $transportDisplay, $qtyLabel, ${place!!}"
+        val note = "${color!!}, ${packaging!!}".uppercase(RU_LOCALE)
         onConfirm(title, note)
     }
 
@@ -209,32 +290,32 @@ fun ExportRecordDialog(
                     maxLines = 1,
                 )
 
-                // 2 строки: 3 кнопки + 4 кнопки (с «единиц транспорта» перед «количество, т»)
+                // 2 строки: 3 кнопки + 4 кнопки, над каждой постоянная подпись
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
+                    verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Bottom,
                     ) {
-                        CompactDropdownButton(
-                            placeholder = "марка продукта",
+                        LabeledDropdownButton(
+                            label = "марка продукта",
                             selected = product,
                             options = ExportOptions.products,
                             onSelect = { product = it },
                             modifier = Modifier.weight(1f),
                         )
-                        CompactDropdownButton(
-                            placeholder = "цвет",
+                        LabeledDropdownButton(
+                            label = "цвет",
                             selected = color,
                             options = ExportOptions.colors,
                             onSelect = { color = it },
                             modifier = Modifier.weight(1f),
                         )
-                        CompactDropdownButton(
-                            placeholder = "место отгрузки",
+                        LabeledDropdownButton(
+                            label = "место отгрузки",
                             selected = place,
                             options = ExportOptions.places,
                             onSelect = { place = it },
@@ -244,24 +325,24 @@ fun ExportRecordDialog(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(s.dp(5f)),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Bottom,
                     ) {
-                        CompactDropdownButton(
-                            placeholder = "тара",
+                        LabeledDropdownButton(
+                            label = "тара",
                             selected = packaging,
                             options = ExportOptions.packaging,
                             onSelect = { packaging = it },
                             modifier = Modifier.weight(0.74f),
                         )
-                        CompactDropdownButton(
-                            placeholder = "транспорт",
+                        LabeledDropdownButton(
+                            label = "транспорт",
                             selected = transport,
                             options = ExportOptions.transports,
                             onSelect = { transport = it },
                             modifier = Modifier.weight(0.96f),
                         )
-                        CompactNumericField(
-                            placeholder = "единиц транспорта",
+                        LabeledNumericField(
+                            label = "единиц транспорта",
                             value = transportUnitsRaw,
                             onValueChange = { raw ->
                                 val filtered = sanitizeIntegerInput(raw)
@@ -272,8 +353,8 @@ fun ExportRecordDialog(
                             onImeAction = { qtyFocusRequester.requestFocus() },
                             modifier = Modifier.weight(1.30f),
                         )
-                        CompactNumericField(
-                            placeholder = "количество, т",
+                        LabeledNumericField(
+                            label = "количество, т",
                             value = quantityRaw,
                             onValueChange = { raw ->
                                 val filtered = sanitizeDecimalInput(raw)
@@ -288,15 +369,18 @@ fun ExportRecordDialog(
                     }
                 }
 
-                // Полная читаемая сводка выбранных значений под кнопками
+                // Полная читаемая сводка — в точном формате карточки раздела
                 val topPreview = buildList {
                     product?.let { add(it) }
-                    if (isQtyValid) add("${quantityRaw.trim().trimEnd(',', '.')} т")
                     if (transport != null && isUnitsValid) {
-                        add("${transport!!} (${parsedUnits!!} ед.)")
+                        add("${parsedUnits!!} ${declineTransport(transport!!, parsedUnits)}")
                     } else {
                         transport?.let { add(it) }
-                        if (isUnitsValid) add("${parsedUnits!!} ед.")
+                        if (isUnitsValid) add("$parsedUnits")
+                    }
+                    if (isQtyValid) {
+                        val qtyDisplay = quantityRaw.trim().trimEnd(',', '.')
+                        add("($qtyDisplay ${declineTonnes(qtyDisplay)})")
                     }
                     place?.let { add(it) }
                 }
@@ -326,7 +410,7 @@ fun ExportRecordDialog(
                         } else {
                             if (topPreview.isNotEmpty()) {
                                 Text(
-                                    text = topPreview.joinToString(" · "),
+                                    text = topPreview.joinToString(", "),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -335,8 +419,9 @@ fun ExportRecordDialog(
                             }
                             if (bottomPreview.isNotEmpty()) {
                                 Text(
-                                    text = bottomPreview.joinToString(" · "),
+                                    text = bottomPreview.joinToString(", ").uppercase(RU_LOCALE),
                                     style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Normal,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center,
                                 )
@@ -392,8 +477,29 @@ fun ExportRecordDialog(
 }
 
 @Composable
-private fun CompactDropdownButton(
-    placeholder: String,
+private fun FieldCaption(label: String) {
+    AutoScaledText(
+        text = label,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 9.5.sp,
+            lineHeight = 11.sp,
+            letterSpacing = 0.sp,
+            fontWeight = FontWeight.Normal,
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        minFontSize = 6.5.sp,
+        maxSteps = 8,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+    )
+}
+
+@Composable
+private fun LabeledDropdownButton(
+    label: String,
     selected: String?,
     options: List<String>,
     onSelect: (String) -> Unit,
@@ -419,80 +525,87 @@ private fun CompactDropdownButton(
     val fg = if (isFilled) {
         MaterialTheme.colorScheme.onSecondaryContainer
     } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
     }
 
-    Box(modifier = modifier) {
-        Surface(
-            shape = RoundedCornerShape(s.dp(12f)),
-            color = bg,
-            border = BorderStroke(if (expanded) 1.5.dp else 1.dp, borderColor),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(s.dp(38f))
-                .clip(RoundedCornerShape(s.dp(12f)))
-                .clickable {
-                    haptics.tap()
-                    expanded = true
-                },
-        ) {
-            Box(
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(s.dp(2f)),
+    ) {
+        FieldCaption(label)
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(s.dp(12f)),
+                color = bg,
+                border = BorderStroke(if (expanded) 1.5.dp else 1.dp, borderColor),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = s.dp(5f), vertical = s.dp(2f)),
-                contentAlignment = Alignment.Center,
+                    .height(s.dp(36f))
+                    .clip(RoundedCornerShape(s.dp(12f)))
+                    .clickable {
+                        haptics.tap()
+                        expanded = true
+                    },
             ) {
-                AutoScaledText(
-                    text = selected ?: placeholder,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.5.sp,
-                        lineHeight = 13.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = if (isFilled) FontWeight.SemiBold else FontWeight.Medium,
-                    ),
-                    color = fg,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    minFontSize = 7.0.sp,
-                    maxSteps = 10,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = s.dp(5f), vertical = s.dp(2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AutoScaledText(
+                        text = selected ?: "—",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            lineHeight = 13.sp,
+                            letterSpacing = 0.sp,
+                            fontWeight = if (isFilled) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
+                        color = fg,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        minFontSize = 7.0.sp,
+                        maxSteps = 10,
+                    )
+                }
             }
-        }
 
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.heightIn(max = 320.dp),
-        ) {
-            options.forEach { option ->
-                val isCurrent = option == selected
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = option,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isCurrent) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                        )
-                    },
-                    onClick = {
-                        haptics.confirm()
-                        onSelect(option)
-                        expanded = false
-                    },
-                )
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier.heightIn(max = 320.dp),
+            ) {
+                options.forEach { option ->
+                    val isCurrent = option == selected
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = option,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                color = if (isCurrent) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            )
+                        },
+                        onClick = {
+                            haptics.confirm()
+                            onSelect(option)
+                            expanded = false
+                        },
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CompactNumericField(
-    placeholder: String,
+private fun LabeledNumericField(
+    label: String,
     value: String,
     onValueChange: (String) -> Unit,
     keyboardType: KeyboardType,
@@ -514,60 +627,63 @@ private fun CompactNumericField(
         MaterialTheme.colorScheme.outlineVariant
     }
 
-    Surface(
-        shape = RoundedCornerShape(s.dp(12f)),
-        color = bg,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = modifier
-            .height(s.dp(38f))
-            .clip(RoundedCornerShape(s.dp(12f)))
-            .clickable { focusRequester.requestFocus() },
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(s.dp(2f)),
     ) {
-        Box(
+        FieldCaption(label)
+        Surface(
+            shape = RoundedCornerShape(s.dp(12f)),
+            color = bg,
+            border = BorderStroke(1.dp, borderColor),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = s.dp(5f), vertical = s.dp(2f)),
-            contentAlignment = Alignment.Center,
+                .height(s.dp(36f))
+                .clip(RoundedCornerShape(s.dp(12f)))
+                .clickable { focusRequester.requestFocus() },
         ) {
-            if (value.isEmpty()) {
-                AutoScaledText(
-                    text = placeholder,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.5.sp,
-                        lineHeight = 13.sp,
-                        letterSpacing = 0.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    minFontSize = 7.0.sp,
-                    maxSteps = 10,
-                )
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = (12f * s.font).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    textAlign = TextAlign.Center,
-                ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = keyboardType,
-                    imeAction = imeAction,
-                ),
-                keyboardActions = KeyboardActions(
-                    onNext = { onImeAction() },
-                    onDone = { onImeAction() },
-                ),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(focusRequester),
-            )
+                    .padding(horizontal = s.dp(5f), vertical = s.dp(2f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = "0",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = (12f * s.font).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        textAlign = TextAlign.Center,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = keyboardType,
+                        imeAction = imeAction,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { onImeAction() },
+                        onDone = { onImeAction() },
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                )
+            }
         }
     }
 }

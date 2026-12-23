@@ -53,26 +53,70 @@ import my.journal.R
 import my.journal.model.ExportOptions
 import my.journal.ui.theme.LocalUiScale
 
+data class ExportRecordFields(
+    val product: String? = null,
+    val color: String? = null,
+    val place: String? = null,
+    val packaging: String? = null,
+    val transport: String? = null,
+    val quantity: String = "",
+)
+
 /**
- * Окно добавления новой записи для раздела «ОТГРУЗКА НА ЭКСПОРТ»:
+ * Разбирает существующую запись раздела «ОТГРУЗКА НА ЭКСПОРТ» для редактирования.
+ * Поддерживает оба формата:
+ *  - новый (v1.11+): title = "марка · количество т · транспорт · место", note = "цвет · тара"
+ *  - прежний (v1.8–v1.10): title = "марка · количество т", note = "цвет · место · тара · транспорт"
+ */
+fun parseExportRecord(title: String, note: String): ExportRecordFields {
+    val allParts = (title.split(" · ") + note.split(" · "))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+
+    val product = allParts.firstOrNull { it in ExportOptions.products }
+    val color = allParts.firstOrNull { it in ExportOptions.colors }
+    val place = allParts.firstOrNull { it in ExportOptions.places }
+    val packaging = allParts.firstOrNull { it in ExportOptions.packaging }
+    val transport = allParts.firstOrNull { it in ExportOptions.transports }
+    val qtyPart = allParts.firstOrNull { it.endsWith(" т") && it.removeSuffix(" т").trim().replace(',', '.').toDoubleOrNull() != null }
+    val qty = qtyPart?.removeSuffix(" т")?.trim().orEmpty()
+
+    return ExportRecordFields(
+        product = product,
+        color = color,
+        place = place,
+        packaging = packaging,
+        transport = transport,
+        quantity = qty,
+    )
+}
+
+/**
+ * Окно добавления / редактирования записи для раздела «ОТГРУЗКА НА ЭКСПОРТ»:
  * 6 компактных кнопок в 2 строки по 3 в ряд (невысокие широкие кнопки, текст в 1 строку):
  *  строка 1: марка продукта | цвет | место отгрузки
  *  строка 2: тара | транспорт | количество, т (ввод цифрами вручную)
+ *
+ * Формат карточки:
+ *  - верхняя жирная строка: "<марка> · <количество> т · <транспорт> · <место>"
+ *  - нижняя строка: "<цвет> · <тара>"
  */
 @Composable
 fun ExportRecordDialog(
     onDismiss: () -> Unit,
     onConfirm: (title: String, note: String) -> Unit,
+    initial: ExportRecordFields? = null,
+    isEdit: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
 
-    var product by remember { mutableStateOf<String?>(null) }
-    var color by remember { mutableStateOf<String?>(null) }
-    var place by remember { mutableStateOf<String?>(null) }
-    var packaging by remember { mutableStateOf<String?>(null) }
-    var transport by remember { mutableStateOf<String?>(null) }
-    var quantityRaw by remember { mutableStateOf("") }
+    var product by remember { mutableStateOf(initial?.product) }
+    var color by remember { mutableStateOf(initial?.color) }
+    var place by remember { mutableStateOf(initial?.place) }
+    var packaging by remember { mutableStateOf(initial?.packaging) }
+    var transport by remember { mutableStateOf(initial?.transport) }
+    var quantityRaw by remember { mutableStateOf(initial?.quantity.orEmpty()) }
 
     val parsedQty = quantityRaw.replace(',', '.').toDoubleOrNull()
     val isQtyValid = parsedQty != null && parsedQty > 0.0
@@ -85,8 +129,8 @@ fun ExportRecordDialog(
             return
         }
         val qtyDisplay = quantityRaw.trim().trimEnd(',', '.')
-        val title = "${product!!} · $qtyDisplay т"
-        val note = "${color!!} · ${place!!} · ${packaging!!} · ${transport!!}"
+        val title = "${product!!} · $qtyDisplay т · ${transport!!} · ${place!!}"
+        val note = "${color!!} · ${packaging!!}"
         onConfirm(title, note)
     }
 
@@ -118,7 +162,7 @@ fun ExportRecordDialog(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_add),
+                            painter = painterResource(if (isEdit) R.drawable.ic_check else R.drawable.ic_add),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(s.dp(20f)),
@@ -127,7 +171,7 @@ fun ExportRecordDialog(
                 }
 
                 AutoScaledText(
-                    text = "НОВАЯ ЗАПИСЬ",
+                    text = if (isEdit) "РЕДАКТИРОВАТЬ ЗАПИСЬ" else "НОВАЯ ЗАПИСЬ",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -200,36 +244,55 @@ fun ExportRecordDialog(
                 }
 
                 // Полная читаемая сводка выбранных значений под кнопками
-                val parts = buildList {
+                val topPreview = buildList {
                     product?.let { add(it) }
-                    color?.let { add(it) }
-                    place?.let { add(it) }
-                    packaging?.let { add(it) }
-                    transport?.let { add(it) }
                     if (isQtyValid) add("${quantityRaw.trim().trimEnd(',', '.')} т")
+                    transport?.let { add(it) }
+                    place?.let { add(it) }
+                }
+                val bottomPreview = buildList {
+                    color?.let { add(it) }
+                    packaging?.let { add(it) }
                 }
                 Surface(
                     shape = RoundedCornerShape(s.dp(14f)),
                     color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = if (parts.isEmpty()) {
-                            "Выберите все параметры и введите количество в тоннах"
-                        } else {
-                            parts.joinToString(" · ")
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (canSubmit) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        textAlign = TextAlign.Center,
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = s.dp(12f), vertical = s.dp(8f)),
-                    )
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (topPreview.isEmpty() && bottomPreview.isEmpty()) {
+                            Text(
+                                text = "Выберите все параметры и введите количество в тоннах",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        } else {
+                            if (topPreview.isNotEmpty()) {
+                                Text(
+                                    text = topPreview.joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                            if (bottomPreview.isNotEmpty()) {
+                                Text(
+                                    text = bottomPreview.joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(s.dp(2f)))
@@ -266,7 +329,7 @@ fun ExportRecordDialog(
                         shape = RoundedCornerShape(s.dp(16f)),
                     ) {
                         AutoScaledText(
-                            text = "ДОБАВИТЬ",
+                            text = if (isEdit) "СОХРАНИТЬ" else "ДОБАВИТЬ",
                             style = MaterialTheme.typography.labelLarge,
                             textAlign = TextAlign.Center,
                             maxLines = 1,

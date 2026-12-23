@@ -88,6 +88,7 @@ import my.journal.model.AppScreen
 import my.journal.model.SectionMeta
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.ExportRecordDialog
+import my.journal.ui.components.parseExportRecord
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
 import java.text.SimpleDateFormat
@@ -118,6 +119,7 @@ fun SectionRecordsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingRecord by remember { mutableStateOf<JournalRecord?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
@@ -322,7 +324,10 @@ fun SectionRecordsScreen(
                         items(items, key = { it.id }) { record ->
                             SwipeableRecordCard(
                                 record = record,
-                                nowMs = nowMs,
+                                onEdit = {
+                                    haptics.tap()
+                                    editingRecord = record
+                                },
                                 onDelete = { removeWithUndo(record) },
                                 modifier = Modifier.animateItem(),
                             )
@@ -359,6 +364,43 @@ fun SectionRecordsScreen(
                     store.add(meta.key, title, note)
                     nowMs = System.currentTimeMillis()
                     showAddDialog = false
+                },
+            )
+        }
+    }
+
+    val recordToEdit = editingRecord
+    if (recordToEdit != null) {
+        if (meta.screen == AppScreen.Export) {
+            ExportRecordDialog(
+                initial = parseExportRecord(recordToEdit.title, recordToEdit.note),
+                isEdit = true,
+                onDismiss = {
+                    haptics.tap()
+                    editingRecord = null
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.update(recordToEdit.id, title, note)
+                    nowMs = System.currentTimeMillis()
+                    editingRecord = null
+                },
+            )
+        } else {
+            AddRecordDialog(
+                hintText = meta.hintText,
+                initialTitle = recordToEdit.title,
+                initialNote = recordToEdit.note,
+                isEdit = true,
+                onDismiss = {
+                    haptics.tap()
+                    editingRecord = null
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.update(recordToEdit.id, title, note)
+                    nowMs = System.currentTimeMillis()
+                    editingRecord = null
                 },
             )
         }
@@ -422,7 +464,7 @@ private fun EmptyRecordsState(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Нажмите «ДОБАВИТЬ ЗАПИСЬ».\nЧтобы удалить отдельную запись — смахните её влево или вправо.",
+            text = "Нажмите «ДОБАВИТЬ ЗАПИСЬ».\nНажмите на запись для редактирования или смахните влево/вправо для удаления.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -434,7 +476,7 @@ private fun EmptyRecordsState(
 @Composable
 private fun SwipeableRecordCard(
     record: JournalRecord,
-    nowMs: Long,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -514,7 +556,10 @@ private fun SwipeableRecordCard(
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .clickable(onClick = onEdit),
         ) {
             Column(
                 modifier = Modifier
@@ -526,6 +571,7 @@ private fun SwipeableRecordCard(
                 Text(
                     text = record.title,
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
@@ -537,12 +583,6 @@ private fun SwipeableRecordCard(
                         textAlign = TextAlign.Center,
                     )
                 }
-                Text(
-                    text = "${formatTime(record.createdAtMs)} · ${formatRemaining(record.createdAtMs, nowMs)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                    textAlign = TextAlign.Center,
-                )
             }
         }
     }
@@ -553,9 +593,12 @@ private fun AddRecordDialog(
     hintText: String,
     onDismiss: () -> Unit,
     onConfirm: (title: String, note: String) -> Unit,
+    initialTitle: String = "",
+    initialNote: String = "",
+    isEdit: Boolean = false,
 ) {
-    var title by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf(initialTitle) }
+    var note by remember { mutableStateOf(initialNote) }
     val focusRequester = remember { FocusRequester() }
     val haptics = rememberHaptics()
 
@@ -583,7 +626,7 @@ private fun AddRecordDialog(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_add),
+                            painter = painterResource(if (isEdit) R.drawable.ic_check else R.drawable.ic_add),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(24.dp),
@@ -592,7 +635,7 @@ private fun AddRecordDialog(
                 }
 
                 Text(
-                    text = "НОВАЯ ЗАПИСЬ",
+                    text = if (isEdit) "РЕДАКТИРОВАТЬ ЗАПИСЬ" else "НОВАЯ ЗАПИСЬ",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -660,7 +703,7 @@ private fun AddRecordDialog(
                             .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(16.dp),
                     ) {
-                        AutoScaledText("ДОБАВИТЬ", style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
+                        AutoScaledText(if (isEdit) "СОХРАНИТЬ" else "ДОБАВИТЬ", style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
                     }
                 }
             }

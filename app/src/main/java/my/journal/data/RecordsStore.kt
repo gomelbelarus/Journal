@@ -51,6 +51,19 @@ class RecordsStore(context: Context) {
         return record
     }
 
+    /** Обновляет существующую запись на месте, сохраняя её позицию и время создания. */
+    fun update(id: Long, title: String, note: String = ""): Boolean {
+        val index = _records.indexOfFirst { it.id == id }
+        if (index < 0) return false
+        val current = _records[index]
+        _records[index] = current.copy(
+            title = title.trim(),
+            note = note.trim(),
+        )
+        save()
+        return true
+    }
+
     /** Удаляет одну запись и возвращает её вместе с прежней позицией для возможности отмены. */
     fun delete(id: Long): Pair<Int, JournalRecord>? {
         val index = _records.indexOfFirst { it.id == id }

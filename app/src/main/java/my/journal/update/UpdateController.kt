@@ -99,6 +99,16 @@ object UpdateController {
     /** Встроенный журнал текущей сборки (резерв, если GitHub недоступен или релизы ещё не опубликованы). */
     val builtInChangelog: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "1.4",
+            title = "1.4 (7)",
+            date = "2026-12-23",
+            notes = listOf(
+                "новые минималистичные изображения транспорта (вид сверху) в цветах Material Design 3 / Material You: полувагоны в primary/primaryContainer, грузовики в tertiary/tertiaryContainer",
+                "биг-бэги (МКР) во всём транспорте: в полувагонах по 3 в ширину (3 × 12 = 36), в бортовой фуре 2 × 7 (14), в самосвале 2 × 4 (8)",
+                "сохранено спокойное замедленное движение (полувагоны 11.5 с, грузовики 22 с)",
+            ),
+        ),
+        ChangelogEntry(
             version = "1.3",
             title = "1.3 (6)",
             date = "2026-12-23",

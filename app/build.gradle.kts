@@ -39,8 +39,8 @@ android {
         applicationId = "my.journal"
         minSdk = 31
         targetSdk = 35
-        versionCode = 27
-        versionName = "1.24"
+        versionCode = 28
+        versionName = "1.25"
 
         val updateRepo = (project.findProperty("journal.updateRepo") as String?)?.trim().orEmpty()
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")

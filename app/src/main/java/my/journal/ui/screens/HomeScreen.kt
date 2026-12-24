@@ -83,11 +83,11 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val onArchiveCurrentShift: (ShiftInfo) -> Unit = { info ->
-        val count = store.archiveCurrentShift(info)
-        val msg = if (count > 0) {
-            "${info.shiftTitle} сохранена в архив (записей: $count)"
-        } else {
-            "Нет активных записей за текущую смену"
+        val (count, replaced) = store.archiveCurrentShift(info)
+        val msg = when {
+            count <= 0 -> "Нет активных записей за текущую смену"
+            replaced -> "Запись в архиве обновлена (${info.shiftTitle}, записей: $count)"
+            else -> "${info.shiftTitle} сохранена в архив (записей: $count)"
         }
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
     }
@@ -541,9 +541,9 @@ private fun SectionActionButton(
 ) {
     val s = LocalUiScale.current
     val upperText = text.uppercase(RU_LOCALE)
-    val iconSize = if (compact) s.dp(19f) else s.dp(23f)
-    val sidePad = if (compact) s.dp(11f) else s.dp(16f)
-    val textInset = if (compact) s.dp(23f) else s.dp(32f)
+    val iconSize = if (compact) s.dp(17f) else s.dp(23f)
+    val sidePad = if (compact) s.dp(9f) else s.dp(16f)
+    val textInset = if (compact) s.dp(19f) else s.dp(32f)
     val baseFont = MaterialTheme.typography.labelLarge
     val fontStyle = if (compact) {
         baseFont.copy(fontSize = (baseFont.fontSize.value * 0.96f).sp, fontWeight = FontWeight.SemiBold)

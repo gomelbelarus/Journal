@@ -107,14 +107,27 @@ class RecordsStore(context: Context) {
         return expired.size
     }
 
-    /** Сохраняет снимок текущей смены в архив (не удаляя активные записи). Возвращает число записей в снимке. */
-    fun archiveCurrentShift(shiftInfo: ShiftInfo): Int {
+    private fun shiftStartDayKey(timestampMs: Long, isDayShift: Boolean): String {
+        val zone = java.time.ZoneId.systemDefault()
+        val dt = java.time.Instant.ofEpochMilli(timestampMs).atZone(zone)
+        // Ночная смена (19:30–07:30) до полудня относится к дате своего начала (предыдущий день)
+        val day = if (!isDayShift && dt.hour < 12) dt.toLocalDate().minusDays(1) else dt.toLocalDate()
+        return String.format(java.util.Locale.US, "%02d.%02d.%04d", day.dayOfMonth, day.monthValue, day.year)
+    }
+
+    /**
+     * Сохраняет текущее состояние журнала в архив (не удаляя активные записи).
+     * При повторном нажатии в течение той же смены (включая ночную через полночь)
+     * существующая запись текущей смены ЗАМЕНЯЕТСЯ без создания дубликата.
+     */
+    fun archiveCurrentShift(shiftInfo: ShiftInfo): Pair<Int, Boolean> {
         pruneExpired()
-        if (_records.isEmpty()) return 0
+        if (_records.isEmpty()) return 0 to false
         val snapshotItems = _records.toList()
         val shiftTag = "${shiftInfo.shiftTitle} (${if (shiftInfo.isDayShift) "день" else "ночь"})"
-        val dateFormat = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("ru", "BY"))
         val now = System.currentTimeMillis()
+        val shiftDayKey = shiftStartDayKey(now, shiftInfo.isDayShift)
+        val dateFormat = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("ru", "BY"))
         val dateShort = dateFormat.format(java.util.Date(now))
         val body = buildString {
             val grouped = snapshotItems.groupBy { it.sectionKey }
@@ -135,6 +148,11 @@ class RecordsStore(context: Context) {
                 }
             }
         }
+        val replaced = _archive.removeAll { existing ->
+            existing.sectionKey == SHIFT_SNAPSHOT_KEY &&
+                existing.shiftLabel == shiftTag &&
+                shiftStartDayKey(existing.createdAtMs, shiftInfo.isDayShift) == shiftDayKey
+        }
         val snapshot = JournalRecord(
             id = nextId++,
             sectionKey = SHIFT_SNAPSHOT_KEY,
@@ -149,7 +167,7 @@ class RecordsStore(context: Context) {
             _archive.subList(MAX_ARCHIVE_ITEMS, _archive.size).clear()
         }
         save()
-        return snapshotItems.size
+        return snapshotItems.size to replaced
     }
 
     fun deleteArchive(id: Long): Pair<Int, JournalRecord>? {

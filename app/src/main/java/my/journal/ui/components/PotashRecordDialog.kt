@@ -461,7 +461,7 @@ fun PotashCalculatorDialog(
         } else {
             "РАСЧЁТ СКЛАДА · ОСТ: ${formatTonnes(t.closing)} т"
         }
-        val note = "НАЧ: ${formatTonnes(t.opening)} Т · ПРИХ: ${formatTonnes(t.incoming)} Т · РАСХ: ${formatTonnes(t.outgoing)} Т · КОН: ${formatTonnes(t.closing)} Т"
+        val note = "первичный остаток: ${formatTonnes(t.opening)} т, приход: ${formatTonnes(t.incoming)} т, расход: ${formatTonnes(t.outgoing)} т, конечный остаток: ${formatTonnes(t.closing)} т"
         onSave(title, note)
     }
 

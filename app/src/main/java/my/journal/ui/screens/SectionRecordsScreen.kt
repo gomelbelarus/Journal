@@ -704,7 +704,7 @@ private fun SwipeableRecordCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = s.dp(16f), vertical = s.dp(10f)),
+                    .padding(horizontal = s.dp(12f), vertical = s.dp(10f)),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(s.dp(3f), Alignment.CenterVertically),
             ) {
@@ -726,8 +726,8 @@ private fun SwipeableRecordCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        minFontSize = 8.5.sp,
-                        maxSteps = 8,
+                        minFontSize = 6.0.sp,
+                        maxSteps = 14,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

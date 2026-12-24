@@ -39,8 +39,14 @@ android {
         applicationId = "my.journal"
         minSdk = 31
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.26"
+        versionCode = 30
+        versionName = "1.27"
+
+        resourceConfigurations += listOf("ru")
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
 
         val updateRepo = (project.findProperty("journal.updateRepo") as String?)?.trim().orEmpty()
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
@@ -78,6 +84,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            vcsInfo {
+                include = false
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -107,9 +116,23 @@ android {
         buildConfig = true
     }
 
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/*.version",
+                "/META-INF/com/**",
+                "/META-INF/version-control-info.textproto",
+                "/META-INF/*.kotlin_module",
+                "DebugProbesKt.bin",
+                "/kotlin/**",
+                "**/*.kotlin_builtins",
+            )
         }
     }
 }
@@ -127,7 +150,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.ui:ui-tooling-preview")
+    debugImplementation("androidx.compose.ui:ui-tooling-preview")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +49,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -269,7 +271,6 @@ private fun LandscapeOrTabletLayout(
     val verticalPad = if (isCompactHeight) s.dp(10f) else s.dp(18f)
     val paneGap = if (isExpandedTablet) s.dp(28f) else s.dp(18f)
     val buttonSpacing = if (isCompactHeight) 5.dp else 8.dp
-    val animationHeight = if (isCompactHeight) s.dp(136f) else s.dp(196f)
 
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
@@ -279,55 +280,69 @@ private fun LandscapeOrTabletLayout(
             .fillMaxSize()
             .padding(horizontal = horizontalPad, vertical = verticalPad),
         horizontalArrangement = Arrangement.spacedBy(paneGap),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        // Левая панель: заголовок по левому краю карточек, дата/смена, затем анимация
+        // Левая панель: строго на всю высоту, как и правый блок кнопок.
+        // Верхняя граница букв «ЖУРНАЛ» вровень с верхом кнопки «ОТГРУЗКА НА ЭКСПОРТ»,
+        // нижняя граница карточки анимации — вровень с низом «НАСТРОЙКИ» / «ПОДЕЛИТЬСЯ».
         Column(
             modifier = Modifier
                 .weight(0.46f)
-                .fillMaxHeight()
-                .padding(vertical = if (isCompactHeight) 2.dp else 8.dp),
-            verticalArrangement = Arrangement.Center,
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.Start,
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .widthIn(max = 460.dp),
+                horizontalAlignment = Alignment.Start,
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AutoScaledText(
+                        text = stringResource(R.string.app_name).uppercase(RU_LOCALE),
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            lineHeight = MaterialTheme.typography.headlineLarge.fontSize,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.Start,
+                        maxLines = 1,
+                        modifier = Modifier.offset(y = (-2).dp),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 12.dp),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(visible = checking, enter = fadeIn(), exit = fadeOut()) {
+                            WavyProgressBar(progress = null)
+                        }
+                        UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
+                    }
+                }
+                Spacer(modifier = Modifier.height(if (isCompactHeight) 2.dp else 4.dp))
                 AutoScaledText(
-                    text = stringResource(R.string.app_name).uppercase(),
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    text = stringResource(R.string.app_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Start,
                     maxLines = 1,
-                )
-                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 12.dp),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(visible = checking, enter = fadeIn(), exit = fadeOut()) {
-                        WavyProgressBar(progress = null)
-                    }
-                    UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
-                }
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                )
             }
-            AutoScaledText(
-                text = stringResource(R.string.app_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Start,
-                maxLines = 1,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .padding(start = 4.dp, end = 4.dp, bottom = if (isCompactHeight) 8.dp else 12.dp),
-            )
+
+            Spacer(modifier = Modifier.height(if (isCompactHeight) 8.dp else 12.dp))
+
             DateAndShiftCard(
                 shiftInfo = shiftInfo,
                 compact = isCompactHeight,
@@ -335,24 +350,27 @@ private fun LandscapeOrTabletLayout(
                     .fillMaxWidth()
                     .widthIn(max = 460.dp),
             )
+
             Spacer(modifier = Modifier.height(if (isCompactHeight) 8.dp else 12.dp))
+
             AnimationHeroCard(
                 animationsEnabled = animationsEnabled,
-                height = animationHeight,
+                height = null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 460.dp),
+                    .widthIn(max = 460.dp)
+                    .weight(1f),
             )
         }
 
-        // Правая панель: кнопки всегда справа, динамический расчёт высоты без скролла
+        // Правая панель: кнопки строго на всю высоту (полная симметрия с левой панелью)
         BoxWithConstraints(
             modifier = Modifier
                 .weight(0.54f)
                 .fillMaxHeight(),
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.TopCenter,
         ) {
-            val btnH = ((maxHeight - buttonSpacing * 6 - 4.dp) / 7f).coerceIn(36.dp, 62.dp)
+            val btnH = ((maxHeight - buttonSpacing * 6) / 7f).coerceIn(36.dp, 64.dp)
             ButtonsStack(
                 buttonHeight = btnH,
                 spacing = buttonSpacing,
@@ -428,11 +446,11 @@ private fun DateAndShiftCard(
 @Composable
 private fun AnimationHeroCard(
     animationsEnabled: Boolean,
-    height: Dp,
+    height: Dp?,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.height(height),
+        modifier = if (height != null) modifier.height(height) else modifier,
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,

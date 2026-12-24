@@ -36,6 +36,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +93,13 @@ import my.journal.ui.components.ExportRecordDialog
 import my.journal.ui.theme.LocalUiScale
 import my.journal.ui.components.PackingRecordDialog
 import my.journal.ui.components.parseExportRecord
+import my.journal.ui.components.PotashCalcFields
+import my.journal.ui.components.PotashCalculatorDialog
+import my.journal.ui.components.PotashRecordDialog
+import my.journal.ui.components.isPotashCalcCard
 import my.journal.ui.components.parsePackingRecord
+import my.journal.ui.components.parsePotashCalcCard
+import my.journal.ui.components.parsePotashRecord
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
 import java.text.SimpleDateFormat
@@ -125,6 +132,7 @@ fun SectionRecordsScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingRecord by remember { mutableStateOf<JournalRecord?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
+    var showPotashCalcDialog by remember { mutableStateOf(false) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     // Проверяем срок жизни 12 ч при открытии и каждую минуту, пока экран открыт
@@ -201,12 +209,49 @@ fun SectionRecordsScreen(
                         .padding(horizontal = s.dp(18f), vertical = s.dp(12f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 600.dp),
-                        horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                        verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
                     ) {
+                        if (meta.screen == AppScreen.PotashWarehouse) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                            ) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptics.tap()
+                                        showPotashCalcDialog = true
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = s.dp(46f)),
+                                    shape = RoundedCornerShape(s.dp(16f)),
+                                    contentPadding = PaddingValues(horizontal = s.dp(10f), vertical = s.dp(6f)),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_calculate),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(s.dp(18f)),
+                                    )
+                                    Spacer(modifier = Modifier.width(s.dp(6f)))
+                                    AutoScaledText(
+                                        text = "РАССЧИТАТЬ",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                        ) {
                         OutlinedButton(
                             onClick = {
                                 haptics.tap()
@@ -255,6 +300,7 @@ fun SectionRecordsScreen(
                                 maxLines = 1,
                                 textAlign = TextAlign.Center,
                             )
+                        }
                         }
                     }
                 }
@@ -369,6 +415,19 @@ fun SectionRecordsScreen(
                     showAddDialog = false
                 },
             )
+        } else if (meta.screen == AppScreen.PotashWarehouse) {
+            PotashRecordDialog(
+                onDismiss = {
+                    haptics.tap()
+                    showAddDialog = false
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.add(meta.key, title, note)
+                    nowMs = System.currentTimeMillis()
+                    showAddDialog = false
+                },
+            )
         } else {
             AddRecordDialog(
                 hintText = meta.hintText,
@@ -418,6 +477,36 @@ fun SectionRecordsScreen(
                     editingRecord = null
                 },
             )
+        } else if (meta.screen == AppScreen.PotashWarehouse && isPotashCalcCard(recordToEdit)) {
+            PotashCalculatorDialog(
+                records = items,
+                initialCalc = parsePotashCalcCard(recordToEdit),
+                isEdit = true,
+                onDismiss = {
+                    haptics.tap()
+                    editingRecord = null
+                },
+                onSave = { title, note ->
+                    store.update(recordToEdit.id, title, note)
+                    nowMs = System.currentTimeMillis()
+                    editingRecord = null
+                },
+            )
+        } else if (meta.screen == AppScreen.PotashWarehouse) {
+            PotashRecordDialog(
+                initial = parsePotashRecord(recordToEdit.title, recordToEdit.note),
+                isEdit = true,
+                onDismiss = {
+                    haptics.tap()
+                    editingRecord = null
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.update(recordToEdit.id, title, note)
+                    nowMs = System.currentTimeMillis()
+                    editingRecord = null
+                },
+            )
         } else {
             AddRecordDialog(
                 hintText = meta.hintText,
@@ -436,6 +525,23 @@ fun SectionRecordsScreen(
                 },
             )
         }
+    }
+
+    if (showPotashCalcDialog && meta.screen == AppScreen.PotashWarehouse) {
+        PotashCalculatorDialog(
+            records = items,
+            initialCalc = PotashCalcFields(),
+            isEdit = false,
+            onDismiss = {
+                haptics.tap()
+                showPotashCalcDialog = false
+            },
+            onSave = { title, note ->
+                store.add(meta.key, title, note)
+                nowMs = System.currentTimeMillis()
+                showPotashCalcDialog = false
+            },
+        )
     }
 
     if (showClearDialog) {

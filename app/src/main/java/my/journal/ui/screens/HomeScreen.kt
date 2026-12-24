@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -150,6 +151,7 @@ private fun PortraitPhoneLayout(
     onShare: () -> Unit,
 ) {
     val s = LocalUiScale.current
+    val fontScale = LocalDensity.current.fontScale.coerceIn(0.9f, 1.35f)
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
 
@@ -160,15 +162,15 @@ private fun PortraitPhoneLayout(
         val totalH = maxHeight
         val isShort = totalH < 720.dp
         val vPad = if (isShort) 8.dp else 12.dp
+        val sectionGap = if (isShort) 7.dp else 10.dp
         val spacing = if (isShort) 6.dp else 9.dp
-        // 7 рядов кнопок: 5 разделов + разделённый ряд архива + нижний ряд (настройки/поделиться)
-        val headerEst = if (isShort) 66.dp else 76.dp
-        val dateCardEst = if (isShort) 54.dp else 64.dp
-        val midGaps = if (isShort) 22.dp else 30.dp
-        val remaining = (totalH - vPad * 2 - headerEst - dateCardEst - midGaps).coerceAtLeast(360.dp)
-        val animHeight = (remaining * 0.25f).coerceIn(104.dp, 184.dp)
-        val buttonsArea = (remaining - animHeight - 6.dp).coerceAtLeast(250.dp)
-        val buttonHeight = ((buttonsArea - spacing * 6) / 7f).coerceIn(42.dp, 64.dp)
+        // 7 рядов кнопок: вычисляем высоту консервативно с учётом fontScale,
+        // а карточка анимации гибко занимает ровно оставшуюся высоту через weight(1f),
+        // чтобы карточка даты/смены НИКОГДА не сжималась и не обрезалась.
+        val topReserve = ((if (isShort) 128f else 148f) * fontScale.coerceAtMost(1.25f)).dp
+        val animReserve = if (isShort) 110.dp else 148.dp
+        val buttonsAvail = (totalH - vPad * 2 - topReserve - animReserve - sectionGap * 2).coerceAtLeast(290.dp)
+        val buttonHeight = ((buttonsAvail - spacing * 6) / 7f).coerceIn(42.dp, 58.dp)
 
         Column(
             modifier = Modifier
@@ -176,72 +178,72 @@ private fun PortraitPhoneLayout(
                 .widthIn(max = 580.dp)
                 .padding(horizontal = s.dp(16f), vertical = vPad),
             horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(
+            // Заголовок строго вровень с левым краем карточки даты, анимации и всех кнопок
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.Start,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Заголовок выровнен по левому краю карточек с небольшим оптическим отступом
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = s.dp(4f)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AutoScaledText(
-                        text = stringResource(R.string.app_name).uppercase(RU_LOCALE),
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Start,
-                        maxLines = 1,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = s.dp(14f)),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = checking,
-                            modifier = Modifier.fillMaxWidth(),
-                            enter = expandHorizontally(
-                                spring(dampingRatio = 0.8f, stiffness = 300f),
-                                expandFrom = Alignment.End,
-                            ) + fadeIn(),
-                            exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
-                        ) {
-                            WavyProgressBar(progress = null)
-                        }
-                        UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
-                    }
-                }
                 AutoScaledText(
-                    text = stringResource(R.string.app_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = stringResource(R.string.app_name).uppercase(RU_LOCALE),
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        lineHeight = MaterialTheme.typography.headlineLarge.fontSize,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Start,
                     maxLines = 1,
+                )
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = s.dp(4f), end = s.dp(4f), bottom = if (isShort) 6.dp else 10.dp),
-                )
-
-                DateAndShiftCard(
-                    shiftInfo = shiftInfo,
-                    compact = isShort,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(modifier = Modifier.height(if (isShort) 7.dp else 10.dp))
-
-                AnimationHeroCard(
-                    animationsEnabled = animationsEnabled,
-                    height = animHeight,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                        .weight(1f)
+                        .padding(start = s.dp(14f)),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = checking,
+                        modifier = Modifier.fillMaxWidth(),
+                        enter = expandHorizontally(
+                            spring(dampingRatio = 0.8f, stiffness = 300f),
+                            expandFrom = Alignment.End,
+                        ) + fadeIn(),
+                        exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                    ) {
+                        WavyProgressBar(progress = null)
+                    }
+                    UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
+                }
             }
+            Spacer(modifier = Modifier.height(if (isShort) 2.dp else 4.dp))
+            AutoScaledText(
+                text = stringResource(R.string.app_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Start,
+                maxLines = 1,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(sectionGap))
+
+            DateAndShiftCard(
+                shiftInfo = shiftInfo,
+                compact = isShort,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(sectionGap))
+
+            AnimationHeroCard(
+                animationsEnabled = animationsEnabled,
+                height = null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            )
+
+            Spacer(modifier = Modifier.height(sectionGap))
 
             // Основной блок кнопок — крупнее, без скролла, строго по краям карточек
             ButtonsStack(
@@ -299,9 +301,7 @@ private fun LandscapeOrTabletLayout(
                 horizontalAlignment = Alignment.Start,
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AutoScaledText(
@@ -335,9 +335,7 @@ private fun LandscapeOrTabletLayout(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Start,
                     maxLines = 1,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
@@ -449,9 +447,10 @@ private fun AnimationHeroCard(
     height: Dp?,
     modifier: Modifier = Modifier,
 ) {
+    val s = LocalUiScale.current
     Surface(
         modifier = if (height != null) modifier.height(height) else modifier,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(s.dp(20f)),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp,
     ) {

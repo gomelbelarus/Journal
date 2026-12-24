@@ -449,7 +449,16 @@ fun ArchiveScreen(
                                     color = MaterialTheme.colorScheme.primary,
                                 )
 
-                                // 5 разделов листа
+                                // Заполненные разделы листа (пустые разделы скрыты)
+                                if (previewSections.isEmpty()) {
+                                    Text(
+                                        text = "— записей нет —",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontStyle = FontStyle.Italic,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                        modifier = Modifier.padding(horizontal = s.dp(10f), vertical = s.dp(6f)),
+                                    )
+                                }
                                 previewSections.forEach { (sectionTitle, sectionRecords) ->
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),

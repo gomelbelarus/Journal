@@ -61,6 +61,7 @@ object ShiftReportGenerator {
             context = context,
             records = records,
             subtitleDateShift = "$dateShort · ${shiftInfo.shiftTitle} ($periodShort)",
+            includeEmptySections = false,
         )
         sharePngFile(context, file, "Журнал · $dateShort · ${shiftInfo.shiftTitle}")
     }
@@ -87,10 +88,10 @@ object ShiftReportGenerator {
             else -> listOf(entry)
         }
         val grouped = rawRecords.groupBy { it.sectionKey }
-        return REPORT_SECTIONS.map { (key, title) ->
+        return REPORT_SECTIONS.mapNotNull { (key, title) ->
             val raw = grouped[key].orEmpty()
             val filtered = if (key == "potash_warehouse") raw.filter { isPotashCalcCard(it) } else raw
-            title to filtered
+            if (filtered.isNotEmpty()) title to filtered else null
         }
     }
 
@@ -119,7 +120,7 @@ object ShiftReportGenerator {
             context = context,
             records = recordsForReport,
             subtitleDateShift = dateShift,
-            includeEmptySections = entry.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY,
+            includeEmptySections = false,
         )
         sharePngFile(context, file, "Архив журнала · $dateShift")
     }
@@ -285,7 +286,11 @@ object ShiftReportGenerator {
         canvas.drawLine(MARGIN_X, y, A4_WIDTH - MARGIN_X, y, strokePaint)
         y += 34f
 
-        // Разделы
+        // Разделы (пустые разделы полностью скрыты)
+        if (sectionBlocks.isEmpty()) {
+            canvas.drawText("— записей нет —", MARGIN_X + 18f, y + 30f, emptyPaint)
+            y += 52f
+        }
         for ((sectionTitle, list) in sectionBlocks) {
             val headerRect = RectF(MARGIN_X, y, A4_WIDTH - MARGIN_X, y + 44f)
             fillPaint.color = accentBg

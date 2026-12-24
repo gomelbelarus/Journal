@@ -57,4 +57,49 @@ object ShiftSchedule {
             .toLocalDateTime()
         return currentShift(dt)
     }
+
+    /**
+     * Форматирует дату смены:
+     *  - дневная (07:30–19:30): `24.12.2026`
+     *  - ночная  (19:30–07:30): `24/25.12.2026` (или `30.11/01.12.2026`, `31.12.2026/01.01.2027` на границе месяца/года).
+     */
+    fun formatShiftDateRange(timestampMs: Long, isDayShift: Boolean): String {
+        val dt = Instant.ofEpochMilli(timestampMs)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDateTime()
+        if (isDayShift) {
+            return String.format(java.util.Locale.US, "%02d.%02d.%04d", dt.dayOfMonth, dt.monthValue, dt.year)
+        }
+        val start = if (dt.hour < 12) dt.toLocalDate().minusDays(1) else dt.toLocalDate()
+        val end = start.plusDays(1)
+        return when {
+            start.year == end.year && start.monthValue == end.monthValue -> String.format(
+                java.util.Locale.US,
+                "%02d/%02d.%02d.%04d",
+                start.dayOfMonth,
+                end.dayOfMonth,
+                start.monthValue,
+                start.year,
+            )
+            start.year == end.year -> String.format(
+                java.util.Locale.US,
+                "%02d.%02d/%02d.%02d.%04d",
+                start.dayOfMonth,
+                start.monthValue,
+                end.dayOfMonth,
+                end.monthValue,
+                start.year,
+            )
+            else -> String.format(
+                java.util.Locale.US,
+                "%02d.%02d.%04d/%02d.%02d.%04d",
+                start.dayOfMonth,
+                start.monthValue,
+                start.year,
+                end.dayOfMonth,
+                end.monthValue,
+                end.year,
+            )
+        }
+    }
 }

@@ -280,7 +280,16 @@ fun ArchiveScreen(
                             val info = ShiftSchedule.shiftForTimestamp(record.createdAtMs)
                             "${info.shiftTitle} (${if (info.isDayShift) "день" else "ночь"})"
                         }
-                        val dateText = dateFormat.format(Date(record.createdAtMs))
+                        val dateText = remember(record.createdAtMs, shiftName) {
+                            val isDay = when {
+                                shiftName.contains("день", ignoreCase = true) -> true
+                                shiftName.contains("ночь", ignoreCase = true) -> false
+                                else -> ShiftSchedule.shiftForTimestamp(record.createdAtMs).isDayShift
+                            }
+                            val d = ShiftSchedule.formatShiftDateRange(record.createdAtMs, isDay)
+                            val t = SimpleDateFormat("HH:mm", Locale("ru", "BY")).format(Date(record.createdAtMs))
+                            "$d · $t"
+                        }
 
                         SwipeToDismissBox(
                             state = dismissState,

@@ -152,8 +152,7 @@ class RecordsStore(context: Context) {
         isDayShift: Boolean,
         timestampMs: Long,
     ): Boolean {
-        val dateFormat = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("ru", "BY"))
-        val dateShort = dateFormat.format(java.util.Date(timestampMs))
+        val dateShort = ShiftSchedule.formatShiftDateRange(timestampMs, isDayShift)
         val body = buildString {
             val grouped = snapshotItems.groupBy { it.sectionKey }
             val sectionNames = mapOf(
@@ -278,17 +277,22 @@ class RecordsStore(context: Context) {
 
             // В архиве хранятся строго журналы смен; по калию оставляем только расчёт/замес
             restoredArchive.removeAll { it.sectionKey != SHIFT_SNAPSHOT_KEY }
-            val dateFormat = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("ru", "BY"))
             for (idx in restoredArchive.indices) {
                 val snap = restoredArchive[idx]
                 if (snap.payloadJson.isBlank()) continue
+                val isDay = when {
+                    snap.shiftLabel.contains("день", ignoreCase = true) -> true
+                    snap.shiftLabel.contains("ночь", ignoreCase = true) -> false
+                    else -> ShiftSchedule.shiftForTimestamp(snap.createdAtMs).isDayShift
+                }
+                val dateShort = ShiftSchedule.formatShiftDateRange(snap.createdAtMs, isDay)
                 val decoded = mutableListOf<JournalRecord>()
                 loadListInto(snap.payloadJson, decoded, 0L)
                 val filtered = filterForJournal(decoded)
-                if (filtered.size != decoded.size) {
-                    val dateShort = dateFormat.format(java.util.Date(snap.createdAtMs))
+                val newTitle = "$dateShort · ${snap.shiftLabel} · записей: ${filtered.size}"
+                if (filtered.size != decoded.size || snap.title != newTitle) {
                     restoredArchive[idx] = snap.copy(
-                        title = "$dateShort · ${snap.shiftLabel} · записей: ${filtered.size}",
+                        title = newTitle,
                         payloadJson = serializeList(filtered),
                     )
                 }
@@ -315,21 +319,26 @@ class RecordsStore(context: Context) {
         maxId = aRes.first
         // В архиве журналов хранятся строго журналы смен — удаляем старые отдельные строки (калий и др.)
         var sanitizedSnapshots = _archive.removeAll { it.sectionKey != SHIFT_SNAPSHOT_KEY }
-        val dateFormat = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("ru", "BY"))
         for (idx in _archive.indices) {
             val snap = _archive[idx]
-            if (snap.payloadJson.isBlank()) continue
-            val decoded = mutableListOf<JournalRecord>()
-            loadListInto(snap.payloadJson, decoded, 0L)
-            val filtered = filterForJournal(decoded)
-            if (filtered.size != decoded.size) {
-                val dateShort = dateFormat.format(java.util.Date(snap.createdAtMs))
+            val isDay = when {
+                snap.shiftLabel.contains("день", ignoreCase = true) -> true
+                snap.shiftLabel.contains("ночь", ignoreCase = true) -> false
+                else -> ShiftSchedule.shiftForTimestamp(snap.createdAtMs).isDayShift
+            }
+            val dateShort = ShiftSchedule.formatShiftDateRange(snap.createdAtMs, isDay)
+            if (snap.payloadJson.isNotBlank()) {
+                val decoded = mutableListOf<JournalRecord>()
+                loadListInto(snap.payloadJson, decoded, 0L)
+                val filtered = filterForJournal(decoded)
                 val newTitle = "$dateShort · ${snap.shiftLabel} · записей: ${filtered.size}"
-                _archive[idx] = snap.copy(
-                    title = newTitle,
-                    payloadJson = serializeList(filtered),
-                )
-                sanitizedSnapshots = true
+                if (filtered.size != decoded.size || snap.title != newTitle) {
+                    _archive[idx] = snap.copy(
+                        title = newTitle,
+                        payloadJson = serializeList(filtered),
+                    )
+                    sanitizedSnapshots = true
+                }
             }
         }
         if (maxId >= nextId) nextId = maxId + 1L

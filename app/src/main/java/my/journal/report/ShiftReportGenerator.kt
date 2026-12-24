@@ -55,7 +55,7 @@ object ShiftReportGenerator {
     private val RU_LOCALE = Locale("ru", "BY")
 
     fun shareCurrentShift(context: Context, records: List<JournalRecord>, shiftInfo: ShiftInfo) {
-        val dateShort = SimpleDateFormat("dd.MM.yyyy", RU_LOCALE).format(Date())
+        val dateShort = ShiftSchedule.formatShiftDateRange(System.currentTimeMillis(), shiftInfo.isDayShift)
         val periodShort = if (shiftInfo.isDayShift) "день · 07:30–19:30" else "ночь · 19:30–07:30"
         val file = renderA4Report(
             context = context,
@@ -67,13 +67,18 @@ object ShiftReportGenerator {
     }
 
     internal fun archiveDateShiftLabel(entry: JournalRecord): String {
-        val dateFormat = SimpleDateFormat("dd.MM.yyyy · HH:mm", RU_LOCALE)
-        val dateShort = dateFormat.format(Date(entry.createdAtMs))
-        val shiftText = entry.shiftLabel.ifBlank {
-            val info = ShiftSchedule.shiftForTimestamp(entry.createdAtMs)
-            "${info.shiftTitle} (${if (info.isDayShift) "день" else "ночь"})"
+        val info = ShiftSchedule.shiftForTimestamp(entry.createdAtMs)
+        val isDay = when {
+            entry.shiftLabel.contains("день", ignoreCase = true) -> true
+            entry.shiftLabel.contains("ночь", ignoreCase = true) -> false
+            else -> info.isDayShift
         }
-        return "$dateShort · $shiftText"
+        val datePart = ShiftSchedule.formatShiftDateRange(entry.createdAtMs, isDay)
+        val timePart = SimpleDateFormat("HH:mm", RU_LOCALE).format(Date(entry.createdAtMs))
+        val shiftText = entry.shiftLabel.ifBlank {
+            "${info.shiftTitle} (${if (isDay) "день" else "ночь"})"
+        }
+        return "$datePart · $timePart · $shiftText"
     }
 
     /** Возвращает 5 упорядоченных разделов журнала (по калию — строго только расчёт/замес). */

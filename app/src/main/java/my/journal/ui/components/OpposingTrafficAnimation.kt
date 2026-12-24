@@ -94,11 +94,9 @@ fun OpposingTrafficAnimation(
     val shadowFilter = remember(isDark) {
         ColorFilter.tint(Color.Black.copy(alpha = if (isDark) 0.40f else 0.16f), BlendMode.SrcIn)
     }
-    val headlightColor = if (isDark) {
-        scheme.onPrimaryContainer.copy(alpha = 0.22f)
-    } else {
-        scheme.primary.copy(alpha = 0.11f)
-    }
+    val headlightBeamColor = Color(0xFFFFF1B8)
+    val headlightBulbColor = Color(0xFFFFFBE6)
+    val taillightColor = Color(0xFFFF4D4D)
 
     var railPhase by remember { mutableFloatStateOf(0.18f) }
     var roadPhase by remember { mutableFloatStateOf(0.08f) }
@@ -253,8 +251,19 @@ fun OpposingTrafficAnimation(
                 val semiX = base
                 val dumpX = base + semiW + truckGap
 
-                if (semiX + semiW + 40.dp.toPx() > padX && semiX < w - padX) {
-                    drawHeadlightGlow(semiX + semiW - 2.dp.toPx(), roadCy, semiH * 0.30f, headlightColor)
+                val beamMargin = roadLaneH * 2.2f
+                if (semiX + semiW + beamMargin > padX && semiX - 10.dp.toPx() < w - padX) {
+                    if (isDark) {
+                        drawTruckHeadlights(
+                            frontX = semiX + semiW - 2.dp.toPx(),
+                            rearX = semiX + 2.dp.toPx(),
+                            cy = roadCy,
+                            truckH = semiH,
+                            beamColor = headlightBeamColor,
+                            bulbColor = headlightBulbColor,
+                            tailColor = taillightColor,
+                        )
+                    }
                     drawSprite(
                         bitmap = semiBmp,
                         x = semiX,
@@ -265,10 +274,30 @@ fun OpposingTrafficAnimation(
                         shadowFilter = shadowFilter,
                         shadowOffset = Offset(shadowDx, shadowDy),
                     )
+                    if (isDark) {
+                        drawTruckBulbs(
+                            frontX = semiX + semiW - 2.dp.toPx(),
+                            rearX = semiX + 2.dp.toPx(),
+                            cy = roadCy,
+                            truckH = semiH,
+                            bulbColor = headlightBulbColor,
+                            tailColor = taillightColor,
+                        )
+                    }
                 }
 
-                if (dumpX + dumpW + 40.dp.toPx() > padX && dumpX < w - padX) {
-                    drawHeadlightGlow(dumpX + dumpW - 2.dp.toPx(), roadCy, dumpH * 0.30f, headlightColor)
+                if (dumpX + dumpW + beamMargin > padX && dumpX - 10.dp.toPx() < w - padX) {
+                    if (isDark) {
+                        drawTruckHeadlights(
+                            frontX = dumpX + dumpW - 2.dp.toPx(),
+                            rearX = dumpX + 2.dp.toPx(),
+                            cy = roadCy,
+                            truckH = dumpH,
+                            beamColor = headlightBeamColor,
+                            bulbColor = headlightBulbColor,
+                            tailColor = taillightColor,
+                        )
+                    }
                     drawSprite(
                         bitmap = dumpBmp,
                         x = dumpX,
@@ -279,6 +308,16 @@ fun OpposingTrafficAnimation(
                         shadowFilter = shadowFilter,
                         shadowOffset = Offset(shadowDx, shadowDy),
                     )
+                    if (isDark) {
+                        drawTruckBulbs(
+                            frontX = dumpX + dumpW - 2.dp.toPx(),
+                            rearX = dumpX + 2.dp.toPx(),
+                            cy = roadCy,
+                            truckH = dumpH,
+                            bulbColor = headlightBulbColor,
+                            tailColor = taillightColor,
+                        )
+                    }
                 }
 
                 base += cycleW
@@ -435,22 +474,84 @@ private fun DrawScope.drawLaneDivider(
     }
 }
 
-private fun DrawScope.drawHeadlightGlow(
-    originX: Float,
+/** Два расходящихся тёплых луча фар впереди грузовика в тёмном режиме. */
+private fun DrawScope.drawTruckHeadlights(
+    frontX: Float,
+    rearX: Float,
     cy: Float,
-    radius: Float,
-    color: Color,
+    truckH: Float,
+    beamColor: Color,
+    bulbColor: Color,
+    tailColor: Color,
 ) {
-    val coneLen = radius * 2.2f
+    val beamLen = truckH * 2.65f
+    val lampOffsetY = truckH * 0.24f
+    val nearHalfW = truckH * 0.08f
+    val farHalfW = truckH * 0.34f
+    val beamBrush = Brush.horizontalGradient(
+        colors = listOf(
+            beamColor.copy(alpha = 0.44f),
+            beamColor.copy(alpha = 0.18f),
+            Color.Transparent,
+        ),
+        startX = frontX,
+        endX = frontX + beamLen,
+    )
+    for (dir in floatArrayOf(-1f, 1f)) {
+        val ly = cy + dir * lampOffsetY
+        val cone = Path().apply {
+            moveTo(frontX, ly - nearHalfW)
+            lineTo(frontX + beamLen, ly - farHalfW + dir * truckH * 0.06f)
+            lineTo(frontX + beamLen, ly + farHalfW + dir * truckH * 0.06f)
+            lineTo(frontX, ly + nearHalfW)
+            close()
+        }
+        drawPath(path = cone, brush = beamBrush)
+    }
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(color, Color.Transparent),
-            center = Offset(originX + coneLen * 0.25f, cy),
-            radius = coneLen,
+            colors = listOf(bulbColor.copy(alpha = 0.28f), Color.Transparent),
+            center = Offset(frontX + truckH * 0.18f, cy),
+            radius = truckH * 0.75f,
         ),
-        radius = coneLen,
-        center = Offset(originX + coneLen * 0.25f, cy),
+        radius = truckH * 0.75f,
+        center = Offset(frontX + truckH * 0.18f, cy),
     )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(tailColor.copy(alpha = 0.20f), Color.Transparent),
+            center = Offset(rearX - truckH * 0.06f, cy),
+            radius = truckH * 0.45f,
+        ),
+        radius = truckH * 0.45f,
+        center = Offset(rearX - truckH * 0.06f, cy),
+    )
+}
+
+/** Яркие точки передних фар и красные задние габариты поверх спрайта в тёмном режиме. */
+private fun DrawScope.drawTruckBulbs(
+    frontX: Float,
+    rearX: Float,
+    cy: Float,
+    truckH: Float,
+    bulbColor: Color,
+    tailColor: Color,
+) {
+    val lampOffsetY = truckH * 0.24f
+    val frontR = (truckH * 0.075f).coerceAtLeast(1.8.dp.toPx())
+    val rearR = (truckH * 0.052f).coerceAtLeast(1.2.dp.toPx())
+    for (dir in floatArrayOf(-1f, 1f)) {
+        drawCircle(
+            color = bulbColor.copy(alpha = 0.95f),
+            radius = frontR,
+            center = Offset(frontX, cy + dir * lampOffsetY),
+        )
+        drawCircle(
+            color = tailColor.copy(alpha = 0.85f),
+            radius = rearR,
+            center = Offset(rearX, cy + dir * truckH * 0.26f),
+        )
+    }
 }
 
 private const val RAIL_CYCLE_SECONDS = 11.5f

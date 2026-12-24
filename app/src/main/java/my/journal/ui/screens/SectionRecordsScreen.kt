@@ -80,7 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import my.journal.ui.components.AnimatedDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import my.journal.R
@@ -726,8 +726,8 @@ private fun SwipeableRecordCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        minFontSize = 6.0.sp,
-                        maxSteps = 14,
+                        minFontSize = 5.5.sp,
+                        maxSteps = 16,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -754,7 +754,7 @@ private fun AddRecordDialog(
         focusRequester.requestFocus()
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    AnimatedDialog(onDismissRequest = onDismiss) { dismiss ->
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -832,7 +832,7 @@ private fun AddRecordDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
-                        onClick = onDismiss,
+                        onClick = dismiss,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),
@@ -865,7 +865,7 @@ private fun ClearAllDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    AnimatedDialog(onDismissRequest = onDismiss) { dismiss ->
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -913,7 +913,7 @@ private fun ClearAllDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
-                        onClick = onDismiss,
+                        onClick = dismiss,
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp),

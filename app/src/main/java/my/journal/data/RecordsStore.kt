@@ -138,18 +138,38 @@ class RecordsStore(context: Context) {
         _records.clear()
         _archive.clear()
         var maxId = nextId - 1L
-        maxId = loadListInto(prefs.getString(KEY_RECORDS, null), _records, maxId)
-        maxId = loadListInto(prefs.getString(KEY_ARCHIVE, null), _archive, maxId)
+        val rRes = loadListInto(prefs.getString(KEY_RECORDS, null), _records, maxId)
+        maxId = rRes.first
+        val aRes = loadListInto(prefs.getString(KEY_ARCHIVE, null), _archive, maxId)
+        maxId = aRes.first
         if (maxId >= nextId) nextId = maxId + 1L
+        if (rRes.second || aRes.second) save()
+    }
+
+    private fun migratePotashCalcNote(title: String, note: String): String {
+        val isCalc = title.startsWith("РАСЧЁТ") || title.startsWith("ЗАМЕС ")
+        if (!isCalc) return note
+        val ru = java.util.Locale("ru", "RU")
+        val legacyMatch = LEGACY_CALC_NOTE_REGEX.matchEntire(note.trim())
+        if (legacyMatch != null) {
+            val (op, inc, out, cl) = legacyMatch.destructured
+            return "ПЕРВИЧНЫЙ ОСТАТОК: $op Т, ПРИХОД: $inc Т, РАСХОД: $out Т, КОНЕЧНЫЙ ОСТАТОК: $cl Т"
+        }
+        return if (note.startsWith("первичный остаток:", ignoreCase = true)) {
+            note.uppercase(ru)
+        } else {
+            note
+        }
     }
 
     private fun loadListInto(
         raw: String?,
         target: MutableList<JournalRecord>,
         initialMaxId: Long,
-    ): Long {
-        if (raw.isNullOrBlank()) return initialMaxId
+    ): Pair<Long, Boolean> {
+        if (raw.isNullOrBlank()) return initialMaxId to false
         var maxId = initialMaxId
+        var migrated = false
         runCatching {
             val array = JSONArray(raw)
             for (i in 0 until array.length()) {
@@ -157,7 +177,9 @@ class RecordsStore(context: Context) {
                 val id = obj.optLong("id", 0L)
                 val sectionKey = obj.optString("sectionKey", "")
                 val title = obj.optString("title", "")
-                val note = obj.optString("note", "")
+                val rawNote = obj.optString("note", "")
+                val note = migratePotashCalcNote(title, rawNote)
+                if (note != rawNote) migrated = true
                 val createdAtMs = obj.optLong("createdAtMs", 0L)
                 if (id > 0L && sectionKey.isNotBlank() && title.isNotBlank() && createdAtMs > 0L) {
                     target.add(
@@ -173,7 +195,7 @@ class RecordsStore(context: Context) {
                 }
             }
         }
-        return maxId
+        return maxId to migrated
     }
 
     private fun save() {
@@ -205,6 +227,10 @@ class RecordsStore(context: Context) {
         private const val KEY_ARCHIVE = "archive_json"
         private const val KEY_NEXT_ID = "next_id"
         private const val MAX_ARCHIVE_ITEMS = 500
+        private val LEGACY_CALC_NOTE_REGEX = Regex(
+            "^НАЧ:\\s*([^·]+)\\s*Т\\s*·\\s*ПРИХ:\\s*([^·]+)\\s*Т\\s*·\\s*РАСХ:\\s*([^·]+)\\s*Т\\s*·\\s*КОН:\\s*(.+?)\\s*Т$",
+            RegexOption.IGNORE_CASE,
+        )
         const val TTL_MS: Long = 12L * 60L * 60L * 1000L // 12 часов
     }
 }

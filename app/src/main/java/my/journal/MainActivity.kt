@@ -30,6 +30,7 @@ import my.journal.model.AppScreen
 import my.journal.model.ShiftSchedule
 import my.journal.model.sectionMetaFor
 import my.journal.report.ShiftReportGenerator
+import my.journal.ui.components.HighlightOverlay
 import my.journal.ui.components.UpdateSheetHost
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.screens.ArchiveScreen
@@ -57,6 +58,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val haptics = rememberHaptics()
             var settings by remember { mutableStateOf(preferences.load()) }
+            var showHighlight by remember { mutableStateOf(!preferences.hasSeenHighlight()) }
             var backStack by remember { mutableStateOf<List<AppScreen>>(listOf(AppScreen.Home)) }
             var isPopping by remember { mutableStateOf(false) }
 
@@ -95,7 +97,7 @@ class MainActivity : ComponentActivity() {
             }
 
             // Любой системный свайп «назад» возвращает в предыдущее окно, а не закрывает приложение
-            BackHandler(enabled = backStack.size > 1) {
+            BackHandler(enabled = !showHighlight && backStack.size > 1) {
                 haptics.tap()
                 navigateBack()
             }
@@ -172,6 +174,21 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+
+                // Двухстраничный динамический Highlight при первом запуске (без текстовых описаний)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showHighlight,
+                    enter = fadeIn(tween(240)),
+                    exit = fadeOut(tween(280, easing = FastOutSlowInEasing)) +
+                        scaleOut(tween(280, easing = FastOutSlowInEasing), targetScale = 0.96f),
+                ) {
+                    HighlightOverlay(
+                        onFinish = {
+                            preferences.markHighlightSeen()
+                            showHighlight = false
+                        },
+                    )
                 }
 
                 // Модальное окно обновления (как в A-Browser / Kucha / GomelBus)

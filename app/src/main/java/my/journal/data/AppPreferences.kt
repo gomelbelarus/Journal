@@ -37,10 +37,17 @@ class AppPreferences(context: Context) {
             .apply()
     }
 
+    fun hasSeenHighlight(): Boolean = prefs.getBoolean(KEY_HIGHLIGHT_V1_1_SHOWN, false)
+
+    fun markHighlightSeen() {
+        prefs.edit().putBoolean(KEY_HIGHLIGHT_V1_1_SHOWN, true).apply()
+    }
+
     private companion object {
         const val PREFS_NAME = "journal_prefs"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_ANIMATIONS = "animations_enabled"
+        const val KEY_HIGHLIGHT_V1_1_SHOWN = "highlight_v1_1_shown"
     }
 }

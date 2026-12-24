@@ -54,7 +54,7 @@ import my.journal.R
 import my.journal.model.ExportOptions
 import my.journal.ui.theme.LocalUiScale
 
-private val RU_LOCALE = Locale("ru", "RU")
+internal val RU_LOCALE = Locale("ru", "RU")
 private const val GONDOLA_TRANSPORT = "полувагон"
 private const val GONDOLA_TONNES_PER_UNIT = 69
 
@@ -70,7 +70,7 @@ data class ExportRecordFields(
 
 private val UNITS_SUFFIX_REGEX = Regex("""^(.+?)\s*\((\d+)\s*ед\.\)$""", RegexOption.IGNORE_CASE)
 private val LEADING_COUNT_TRANSPORT_REGEX = Regex("""^(\d+)\s+(.+)$""")
-private val QUANTITY_TONNES_REGEX = Regex("""^\(?(\d+(?:[.,]\d+)?)\s*(?:тонна|тонны|тонн|т)\)?$""", RegexOption.IGNORE_CASE)
+internal val QUANTITY_TONNES_REGEX = Regex("""^\(?(\d+(?:[.,]\d+)?)\s*(?:тонна|тонны|тонн|т)\)?$""", RegexOption.IGNORE_CASE)
 
 /** Склоняет название транспорта по количеству единиц (например: 1 полувагон, 2 полувагона, 5 полувагонов). */
 private fun declineTransport(transport: String, count: Int): String {
@@ -101,7 +101,7 @@ private fun declineTransport(transport: String, count: Int): String {
 }
 
 /** Склоняет слово «тонна» по значению количества (поддерживает целые и дробные числа). */
-private fun declineTonnes(qtyRaw: String): String {
+internal fun declineTonnes(qtyRaw: String): String {
     val normalized = qtyRaw.trim().trimEnd(',', '.')
     if (normalized.contains(',') || normalized.contains('.')) return "тонны"
     val value = normalized.toIntOrNull() ?: return "тонн"
@@ -585,7 +585,7 @@ private fun FieldCaption(label: String) {
 }
 
 @Composable
-private fun LabeledDropdownButton(
+internal fun LabeledDropdownButton(
     label: String,
     selected: String?,
     options: List<String>,
@@ -691,7 +691,7 @@ private fun LabeledDropdownButton(
 }
 
 @Composable
-private fun LabeledNumericField(
+internal fun LabeledNumericField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
@@ -782,7 +782,7 @@ private fun sanitizeIntegerInput(raw: String): String? {
 }
 
 /** Разрешает ввод только положительных десятичных чисел (цифры и одна точка или запятая). */
-private fun sanitizeDecimalInput(raw: String): String? {
+internal fun sanitizeDecimalInput(raw: String): String? {
     if (raw.length > 9) return null
     val out = StringBuilder()
     var hasSep = false

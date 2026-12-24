@@ -41,6 +41,9 @@ object ExportOptions {
         "Дорога Кирпичного",
     )
 
+    /** Места складирования для раздела «ФАСОВКА НА ПЛОЩАДКИ» (как places, но без «процесс»). */
+    val storagePlaces: List<String> = places.filterNot { it == "процесс" }
+
     val packaging: List<String> = listOf(
         "1 траф",
         "1 чист",

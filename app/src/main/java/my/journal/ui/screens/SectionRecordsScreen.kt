@@ -90,7 +90,9 @@ import my.journal.model.SectionMeta
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.ExportRecordDialog
 import my.journal.ui.theme.LocalUiScale
+import my.journal.ui.components.PackingRecordDialog
 import my.journal.ui.components.parseExportRecord
+import my.journal.ui.components.parsePackingRecord
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
 import java.text.SimpleDateFormat
@@ -354,6 +356,19 @@ fun SectionRecordsScreen(
                     showAddDialog = false
                 },
             )
+        } else if (meta.screen == AppScreen.PackingSites) {
+            PackingRecordDialog(
+                onDismiss = {
+                    haptics.tap()
+                    showAddDialog = false
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.add(meta.key, title, note)
+                    nowMs = System.currentTimeMillis()
+                    showAddDialog = false
+                },
+            )
         } else {
             AddRecordDialog(
                 hintText = meta.hintText,
@@ -376,6 +391,21 @@ fun SectionRecordsScreen(
         if (meta.screen == AppScreen.Export || meta.screen == AppScreen.LocalRb) {
             ExportRecordDialog(
                 initial = parseExportRecord(recordToEdit.title, recordToEdit.note),
+                isEdit = true,
+                onDismiss = {
+                    haptics.tap()
+                    editingRecord = null
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.update(recordToEdit.id, title, note)
+                    nowMs = System.currentTimeMillis()
+                    editingRecord = null
+                },
+            )
+        } else if (meta.screen == AppScreen.PackingSites) {
+            PackingRecordDialog(
+                initial = parsePackingRecord(recordToEdit.title, recordToEdit.note),
                 isEdit = true,
                 onDismiss = {
                     haptics.tap()

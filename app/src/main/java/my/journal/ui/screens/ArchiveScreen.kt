@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,12 +62,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import my.journal.ui.components.AnimatedDialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
+import my.journal.model.ShiftSchedule
 import my.journal.model.sectionTitleForKey
+import my.journal.ui.components.AnimatedDialog
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
@@ -72,8 +78,11 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Экран «АРХИВ ЖУРНАЛОВ»: сюда автоматически сохраняются записи
- * после очистки журнала или по истечении 12 часов.
+ * Экран «АРХИВ ЖУРНАЛОВ»:
+ * - каждая запись показывает дату и название смены (как для сохранённых смен, так и для автоархивированных записей);
+ * - любую запись можно удалить свайпом влево/вправо с отменой;
+ * - нажатие на запись сохранённой смены открывает полный список записей этой смены;
+ * - снизу кнопка «ОЧИСТИТЬ» для полной очистки архива.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,6 +96,7 @@ fun ArchiveScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showClearDialog by remember { mutableStateOf(false) }
+    var detailRecord by remember { mutableStateOf<JournalRecord?>(null) }
 
     val items = store.archive
     val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy · HH:mm", Locale("ru", "BY")) }
@@ -153,7 +163,7 @@ fun ArchiveScreen(
                         )
                         Spacer(modifier = Modifier.width(s.dp(8f)))
                         AutoScaledText(
-                            text = "ОЧИСТИТЬ АРХИВ",
+                            text = "ОЧИСТИТЬ",
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             textAlign = TextAlign.Center,
@@ -180,21 +190,21 @@ fun ArchiveScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.size(s.dp(64f)),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_archive),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(s.dp(30f)),
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(s.dp(14f)))
                     AutoScaledText(
-                        text = "Архив пока пуст",
+                        text = "Архив пуст",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center,
@@ -202,7 +212,7 @@ fun ArchiveScreen(
                     )
                     Spacer(modifier = Modifier.height(s.dp(6f)))
                     Text(
-                        text = "Завершённые через 12 часов или очищенные записи автоматически попадают сюда.",
+                        text = "Нажмите «ДОБАВИТЬ В АРХИВ» на главном экране или дождитесь автоархивации смены через 12 часов.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -252,6 +262,12 @@ fun ArchiveScreen(
                                 }
                             },
                         )
+                        val shiftName = record.shiftLabel.ifBlank {
+                            val info = ShiftSchedule.shiftForTimestamp(record.createdAtMs)
+                            "${info.shiftTitle} (${if (info.isDayShift) "день" else "ночь"})"
+                        }
+                        val dateText = dateFormat.format(Date(record.createdAtMs))
+
                         SwipeToDismissBox(
                             state = dismissState,
                             backgroundContent = {
@@ -290,9 +306,74 @@ fun ArchiveScreen(
                         ) {
                             ArchiveRecordCard(
                                 record = record,
-                                dateLabel = dateFormat.format(Date(record.createdAtMs)),
+                                dateLabel = dateText,
+                                shiftLabel = shiftName,
+                                onClick = if (record.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY) {
+                                    {
+                                        haptics.tap()
+                                        detailRecord = record
+                                    }
+                                } else {
+                                    null
+                                },
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    val openedSnapshot = detailRecord
+    if (openedSnapshot != null) {
+        AnimatedDialog(
+            onDismissRequest = { detailRecord = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) { dismiss ->
+            Surface(
+                shape = RoundedCornerShape(s.dp(24f)),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = s.dp(14f))
+                    .widthIn(max = 580.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(s.dp(18f)),
+                    verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                ) {
+                    AutoScaledText(
+                        text = openedSnapshot.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = s.dp(340f))
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
+                    ) {
+                        Text(
+                            text = openedSnapshot.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        onClick = { haptics.tap(); dismiss() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = s.dp(46f)),
+                        shape = RoundedCornerShape(s.dp(16f)),
+                    ) {
+                        AutoScaledText("ЗАКРЫТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -331,7 +412,7 @@ fun ArchiveScreen(
                         horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
                     ) {
                         OutlinedButton(
-                            onClick = { haptics.tap(); showClearDialog = false },
+                            onClick = { haptics.tap(); dismiss() },
                             modifier = Modifier.weight(1f).heightIn(min = s.dp(46f)),
                             shape = RoundedCornerShape(s.dp(16f)),
                         ) {
@@ -363,13 +444,35 @@ fun ArchiveScreen(
 private fun ArchiveRecordCard(
     record: JournalRecord,
     dateLabel: String,
+    shiftLabel: String,
+    onClick: (() -> Unit)? = null,
 ) {
     val s = LocalUiScale.current
+    val isSnapshot = record.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY
     val sectionTitleRes = sectionTitleForKey(record.sectionKey)
+    val badgeText = if (isSnapshot) "АРХИВ СМЕНЫ" else {
+        if (sectionTitleRes != null) stringResource(sectionTitleRes) else record.sectionKey
+    }
+
+    val shape = RoundedCornerShape(s.dp(18f))
     Surface(
-        shape = RoundedCornerShape(s.dp(18f)),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = if (isSnapshot) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(shape)
+                        .clickable(onClick = onClick)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Column(
             modifier = Modifier
@@ -384,8 +487,9 @@ private fun ArchiveRecordCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AutoScaledText(
-                    text = if (sectionTitleRes != null) stringResource(sectionTitleRes) else record.sectionKey,
+                    text = badgeText,
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
@@ -398,14 +502,21 @@ private fun ArchiveRecordCard(
                 )
             }
             Text(
+                text = shiftLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
                 text = record.title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Start,
             )
             if (record.note.isNotBlank()) {
                 Text(
-                    text = record.note,
+                    text = if (isSnapshot) "Нажмите, чтобы посмотреть все записи смены" else record.note,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Start,

@@ -1,7 +1,9 @@
 package my.journal.model
 
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -47,5 +49,12 @@ object ShiftSchedule {
             periodLabel = period,
             isDayShift = isDay,
         )
+    }
+
+    fun shiftForTimestamp(timestampMs: Long): ShiftInfo {
+        val dt = Instant.ofEpochMilli(timestampMs)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDateTime()
+        return currentShift(dt)
     }
 }

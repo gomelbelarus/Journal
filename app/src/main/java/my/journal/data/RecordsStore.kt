@@ -1,6 +1,8 @@
 package my.journal.data
 
 import android.content.Context
+import my.journal.model.ShiftInfo
+import my.journal.model.ShiftSchedule
 import androidx.compose.runtime.mutableStateListOf
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,6 +14,7 @@ data class JournalRecord(
     val title: String,
     val note: String = "",
     val createdAtMs: Long,
+    val shiftLabel: String = "",
 )
 
 /**
@@ -39,12 +42,15 @@ class RecordsStore(context: Context) {
 
     fun add(sectionKey: String, title: String, note: String = ""): JournalRecord {
         pruneExpired()
+        val now = System.currentTimeMillis()
+        val shift = ShiftSchedule.shiftForTimestamp(now)
         val record = JournalRecord(
             id = nextId++,
             sectionKey = sectionKey,
             title = title.trim(),
             note = note.trim(),
-            createdAtMs = System.currentTimeMillis(),
+            createdAtMs = now,
+            shiftLabel = "${shift.shiftTitle} (${if (shift.isDayShift) "день" else "ночь"})",
         )
         _records.add(0, record)
         save()
@@ -98,6 +104,50 @@ class RecordsStore(context: Context) {
         prependToArchive(expired)
         save()
         return expired.size
+    }
+
+    /** Сохраняет снимок текущей смены в архив (не удаляя активные записи). Возвращает число записей в снимке. */
+    fun archiveCurrentShift(shiftInfo: ShiftInfo): Int {
+        pruneExpired()
+        if (_records.isEmpty()) return 0
+        val snapshotItems = _records.toList()
+        val shiftTag = "${shiftInfo.shiftTitle} (${if (shiftInfo.isDayShift) "день" else "ночь"})"
+        val dateFormat = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("ru", "BY"))
+        val now = System.currentTimeMillis()
+        val dateShort = dateFormat.format(java.util.Date(now))
+        val body = buildString {
+            val grouped = snapshotItems.groupBy { it.sectionKey }
+            val sectionNames = mapOf(
+                "export" to "ОТГРУЗКА НА ЭКСПОРТ",
+                "local_rb" to "ОТГРУЗКА ПО РБ",
+                "packing_sites" to "ФАСОВКА НА ПЛОЩАДКИ",
+                "potash_warehouse" to "СКЛАД ХЛОРИСТОГО КАЛИЯ",
+                "other_transfers" to "ПРОЧИЕ ПЕРЕМЕЩЕНИЯ",
+            )
+            grouped.entries.forEachIndexed { idx, (key, list) ->
+                if (idx > 0) append("\n\n")
+                append(sectionNames[key] ?: key.uppercase(java.util.Locale("ru", "RU")))
+                append(" (${list.size}):")
+                list.forEach { rec ->
+                    append("\n• ${rec.title}")
+                    if (rec.note.isNotBlank()) append("\n  ${rec.note}")
+                }
+            }
+        }
+        val snapshot = JournalRecord(
+            id = nextId++,
+            sectionKey = SHIFT_SNAPSHOT_KEY,
+            title = "$dateShort · $shiftTag · записей: ${snapshotItems.size}",
+            note = body,
+            createdAtMs = now,
+            shiftLabel = shiftTag,
+        )
+        _archive.add(0, snapshot)
+        if (_archive.size > MAX_ARCHIVE_ITEMS) {
+            _archive.subList(MAX_ARCHIVE_ITEMS, _archive.size).clear()
+        }
+        save()
+        return snapshotItems.size
     }
 
     fun deleteArchive(id: Long): Pair<Int, JournalRecord>? {
@@ -181,6 +231,7 @@ class RecordsStore(context: Context) {
                 val note = migratePotashCalcNote(title, rawNote)
                 if (note != rawNote) migrated = true
                 val createdAtMs = obj.optLong("createdAtMs", 0L)
+                val shiftLabel = obj.optString("shiftLabel", "")
                 if (id > 0L && sectionKey.isNotBlank() && title.isNotBlank() && createdAtMs > 0L) {
                     target.add(
                         JournalRecord(
@@ -189,6 +240,7 @@ class RecordsStore(context: Context) {
                             title = title,
                             note = note,
                             createdAtMs = createdAtMs,
+                            shiftLabel = shiftLabel,
                         ),
                     )
                     if (id > maxId) maxId = id
@@ -215,7 +267,8 @@ class RecordsStore(context: Context) {
                     .put("sectionKey", rec.sectionKey)
                     .put("title", rec.title)
                     .put("note", rec.note)
-                    .put("createdAtMs", rec.createdAtMs),
+                    .put("createdAtMs", rec.createdAtMs)
+                    .put("shiftLabel", rec.shiftLabel),
             )
         }
         return array.toString()
@@ -226,6 +279,7 @@ class RecordsStore(context: Context) {
         private const val KEY_RECORDS = "records_json"
         private const val KEY_ARCHIVE = "archive_json"
         private const val KEY_NEXT_ID = "next_id"
+        const val SHIFT_SNAPSHOT_KEY = "shift_snapshot"
         private const val MAX_ARCHIVE_ITEMS = 500
         private val LEGACY_CALC_NOTE_REGEX = Regex(
             "^НАЧ:\\s*([^·]+)\\s*Т\\s*·\\s*ПРИХ:\\s*([^·]+)\\s*Т\\s*·\\s*РАСХ:\\s*([^·]+)\\s*Т\\s*·\\s*КОН:\\s*(.+?)\\s*Т$",

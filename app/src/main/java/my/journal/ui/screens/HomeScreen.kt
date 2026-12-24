@@ -1,6 +1,7 @@
 package my.journal.ui.screens
 
 import android.content.res.Configuration
+import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import my.journal.R
+import my.journal.data.RecordsStore
 import my.journal.model.AppScreen
 import my.journal.model.MainSections
 import my.journal.model.ShiftInfo
@@ -69,10 +72,21 @@ import my.journal.update.UpdateState
 @Composable
 fun HomeScreen(
     animationsEnabled: Boolean,
+    store: RecordsStore,
     onNavigate: (AppScreen) -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val onArchiveCurrentShift: (ShiftInfo) -> Unit = { info ->
+        val count = store.archiveCurrentShift(info)
+        val msg = if (count > 0) {
+            "${info.shiftTitle} сохранена в архив (записей: $count)"
+        } else {
+            "Нет активных записей за текущую смену"
+        }
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -105,6 +119,7 @@ fun HomeScreen(
                     isCompactHeight = isCompactHeight,
                     isExpandedTablet = isExpandedTablet,
                     onNavigate = onNavigate,
+                    onArchiveCurrentShift = { onArchiveCurrentShift(shiftInfo) },
                     onShare = onShare,
                 )
             } else {
@@ -112,6 +127,7 @@ fun HomeScreen(
                     animationsEnabled = animationsEnabled,
                     shiftInfo = shiftInfo,
                     onNavigate = onNavigate,
+                    onArchiveCurrentShift = { onArchiveCurrentShift(shiftInfo) },
                     onShare = onShare,
                 )
             }
@@ -124,6 +140,7 @@ private fun PortraitPhoneLayout(
     animationsEnabled: Boolean,
     shiftInfo: ShiftInfo,
     onNavigate: (AppScreen) -> Unit,
+    onArchiveCurrentShift: () -> Unit,
     onShare: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -213,6 +230,7 @@ private fun PortraitPhoneLayout(
                 buttonMinHeight = s.dp(46f),
                 spacing = s.dp(8f),
                 onNavigate = onNavigate,
+                onArchiveCurrentShift = onArchiveCurrentShift,
                 onShare = onShare,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -229,6 +247,7 @@ private fun LandscapeOrTabletLayout(
     isCompactHeight: Boolean,
     isExpandedTablet: Boolean,
     onNavigate: (AppScreen) -> Unit,
+    onArchiveCurrentShift: () -> Unit,
     onShare: () -> Unit,
 ) {
     val s = LocalUiScale.current
@@ -330,6 +349,7 @@ private fun LandscapeOrTabletLayout(
                     buttonMinHeight = buttonHeight,
                     spacing = buttonSpacing,
                     onNavigate = onNavigate,
+                    onArchiveCurrentShift = onArchiveCurrentShift,
                     onShare = onShare,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -420,6 +440,7 @@ private fun ButtonsStack(
     buttonMinHeight: Dp,
     spacing: Dp,
     onNavigate: (AppScreen) -> Unit,
+    onArchiveCurrentShift: () -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -429,16 +450,44 @@ private fun ButtonsStack(
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         MainSections.forEach { section ->
-            SectionActionButton(
-                text = stringResource(section.titleRes),
-                iconRes = section.iconRes,
-                minHeight = buttonMinHeight,
-                onClick = {
-                    haptics.tap()
-                    onNavigate(section.screen)
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (section.screen == AppScreen.Archive) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    SectionActionButton(
+                        text = "СМОТРЕТЬ АРХИВ",
+                        iconRes = R.drawable.ic_archive,
+                        minHeight = buttonMinHeight,
+                        onClick = {
+                            haptics.tap()
+                            onNavigate(AppScreen.Archive)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    SectionActionButton(
+                        text = "ДОБАВИТЬ В АРХИВ",
+                        iconRes = R.drawable.ic_add,
+                        minHeight = buttonMinHeight,
+                        onClick = {
+                            haptics.confirm()
+                            onArchiveCurrentShift()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                SectionActionButton(
+                    text = stringResource(section.titleRes),
+                    iconRes = section.iconRes,
+                    minHeight = buttonMinHeight,
+                    onClick = {
+                        haptics.tap()
+                        onNavigate(section.screen)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(2.dp))

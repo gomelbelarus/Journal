@@ -93,6 +93,7 @@ import my.journal.ui.components.ExportRecordDialog
 import my.journal.ui.theme.LocalUiScale
 import my.journal.ui.components.PackingRecordDialog
 import my.journal.ui.components.parseExportRecord
+import my.journal.ui.components.OtherTransferDialog
 import my.journal.ui.components.PotashCalcFields
 import my.journal.ui.components.PotashCalculatorDialog
 import my.journal.ui.components.PotashRecordDialog
@@ -428,6 +429,19 @@ fun SectionRecordsScreen(
                     showAddDialog = false
                 },
             )
+        } else if (meta.screen == AppScreen.OtherTransfers) {
+            OtherTransferDialog(
+                onDismiss = {
+                    haptics.tap()
+                    showAddDialog = false
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.add(meta.key, title, note)
+                    nowMs = System.currentTimeMillis()
+                    showAddDialog = false
+                },
+            )
         } else {
             AddRecordDialog(
                 hintText = meta.hintText,
@@ -495,6 +509,22 @@ fun SectionRecordsScreen(
         } else if (meta.screen == AppScreen.PotashWarehouse) {
             PotashRecordDialog(
                 initial = parsePotashRecord(recordToEdit.title, recordToEdit.note),
+                isEdit = true,
+                onDismiss = {
+                    haptics.tap()
+                    editingRecord = null
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.update(recordToEdit.id, title, note)
+                    nowMs = System.currentTimeMillis()
+                    editingRecord = null
+                },
+            )
+        } else if (meta.screen == AppScreen.OtherTransfers) {
+            OtherTransferDialog(
+                initialTitle = recordToEdit.title,
+                initialNote = recordToEdit.note,
                 isEdit = true,
                 onDismiss = {
                     haptics.tap()
@@ -691,28 +721,45 @@ private fun SwipeableRecordCard(
             }
         },
     ) {
+        val isCalcCard = isPotashCalcCard(record)
         Surface(
             shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+            color = if (isCalcCard) {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+            border = if (isCalcCard) {
+                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+            } else {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(s.dp(74f))
+                .height(s.dp(if (isCalcCard) 98f else 74f))
                 .clip(shape)
                 .clickable(onClick = onEdit),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = s.dp(12f), vertical = s.dp(10f)),
+                    .padding(horizontal = s.dp(if (isCalcCard) 14f else 12f), vertical = s.dp(if (isCalcCard) 14f else 10f)),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(s.dp(3f), Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(s.dp(if (isCalcCard) 6f else 3f), Alignment.CenterVertically),
             ) {
                 AutoScaledText(
                     text = record.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (isCalcCard) {
+                        MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 22.sp)
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (isCalcCard) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     minFontSize = 9.5.sp,
@@ -723,7 +770,11 @@ private fun SwipeableRecordCard(
                     AutoScaledText(
                         text = record.note,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isCalcCard) {
+                            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.90f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         minFontSize = 5.5.sp,

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -41,6 +42,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -61,6 +63,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -358,26 +361,190 @@ fun ArchiveScreen(
                         .padding(s.dp(18f)),
                     verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
                 ) {
-                    AutoScaledText(
-                        text = openedSnapshot.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                    Column(
+                    val previewSections = remember(openedSnapshot) {
+                        ShiftReportGenerator.decodeArchiveSections(openedSnapshot)
+                    }
+                    val headerDateShift = remember(openedSnapshot) {
+                        ShiftReportGenerator.archiveDateShiftLabel(openedSnapshot)
+                    }
+                    val genFooter = remember(openedSnapshot) {
+                        "Сформировано в приложении «Журнал» · " + dateTimeFormat.format(Date(openedSnapshot.createdAtMs))
+                    }
+
+                    // Лист предпросмотра журнала (повторяет макет генерируемого PNG-отчёта)
+                    Surface(
+                        shape = RoundedCornerShape(s.dp(16f)),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = s.dp(340f))
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
+                            .heightIn(max = s.dp(420f))
+                            .border(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(s.dp(16f)),
+                            ),
                     ) {
-                        Text(
-                            text = openedSnapshot.note,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            // Верхняя акцентная полоса листа
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(s.dp(5f))
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = s.dp(14f), vertical = s.dp(12f)),
+                                verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                            ) {
+                                // Шапка листа: ЖУРНАЛ + подзаголовок + плашка даты/смены
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                                    ) {
+                                        AutoScaledText(
+                                            text = "ЖУРНАЛ",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                        )
+                                        AutoScaledText(
+                                            text = "учета сырья и отгрузки готовой продукции",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            minFontSize = 6.0.sp,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(s.dp(8f)))
+                                    Surface(
+                                        shape = RoundedCornerShape(s.dp(10f)),
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                                    ) {
+                                        AutoScaledText(
+                                            text = headerDateShift,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            minFontSize = 6.0.sp,
+                                            modifier = Modifier.padding(horizontal = s.dp(8f), vertical = s.dp(4f)),
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(
+                                    thickness = 1.5.dp,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+
+                                // 5 разделов листа
+                                previewSections.forEach { (sectionTitle, sectionRecords) ->
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(s.dp(5f)),
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(s.dp(8f)),
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = s.dp(10f), vertical = s.dp(5f)),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                AutoScaledText(
+                                                    text = sectionTitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Spacer(modifier = Modifier.width(s.dp(6f)))
+                                                Text(
+                                                    text = sectionRecords.size.toString(),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+
+                                        if (sectionRecords.isEmpty()) {
+                                            Text(
+                                                text = "— записей нет —",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontStyle = FontStyle.Italic,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                                modifier = Modifier.padding(horizontal = s.dp(10f), vertical = s.dp(2f)),
+                                            )
+                                        } else {
+                                            sectionRecords.forEach { rec ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(s.dp(10f)),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .border(
+                                                            width = 1.dp,
+                                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                                            shape = RoundedCornerShape(s.dp(10f)),
+                                                        ),
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = s.dp(10f), vertical = s.dp(7f)),
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                    ) {
+                                                        Text(
+                                                            text = rec.title,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                        )
+                                                        if (rec.note.isNotBlank()) {
+                                                            Text(
+                                                                text = rec.note,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalDivider(
+                                    thickness = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                )
+                                AutoScaledText(
+                                    text = genFooter,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                    minFontSize = 6.0.sp,
+                                )
+                            }
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),

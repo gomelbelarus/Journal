@@ -249,9 +249,26 @@ class RecordsStore(context: Context) {
         val aRes = loadListInto(prefs.getString(KEY_ARCHIVE, null), _archive, maxId)
         maxId = aRes.first
         // В архиве журналов хранятся строго журналы смен — удаляем старые отдельные строки (калий и др.)
-        val droppedLoose = _archive.removeAll { it.sectionKey != SHIFT_SNAPSHOT_KEY }
+        var sanitizedSnapshots = _archive.removeAll { it.sectionKey != SHIFT_SNAPSHOT_KEY }
+        val dateFormat = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("ru", "BY"))
+        for (idx in _archive.indices) {
+            val snap = _archive[idx]
+            if (snap.payloadJson.isBlank()) continue
+            val decoded = mutableListOf<JournalRecord>()
+            loadListInto(snap.payloadJson, decoded, 0L)
+            val filtered = filterForJournal(decoded)
+            if (filtered.size != decoded.size) {
+                val dateShort = dateFormat.format(java.util.Date(snap.createdAtMs))
+                val newTitle = "$dateShort · ${snap.shiftLabel} · записей: ${filtered.size}"
+                _archive[idx] = snap.copy(
+                    title = newTitle,
+                    payloadJson = serializeList(filtered),
+                )
+                sanitizedSnapshots = true
+            }
+        }
         if (maxId >= nextId) nextId = maxId + 1L
-        if (rRes.second || aRes.second || droppedLoose) save()
+        if (rRes.second || aRes.second || sanitizedSnapshots) save()
     }
 
     private fun migratePotashCalcNote(title: String, note: String): String {

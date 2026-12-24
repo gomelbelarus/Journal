@@ -44,7 +44,7 @@ object ShiftReportGenerator {
     private const val HEADER_TOP = 64f
     private const val FOOTER_HEIGHT = 76f
 
-    private val REPORT_SECTIONS = listOf(
+    internal val REPORT_SECTIONS = listOf(
         "export" to "ОТГРУЗКА НА ЭКСПОРТ",
         "local_rb" to "ОТГРУЗКА ПО РБ",
         "packing_sites" to "ФАСОВКА НА ПЛОЩАДКИ",
@@ -65,14 +65,37 @@ object ShiftReportGenerator {
         sharePngFile(context, file, "Журнал · $dateShort · ${shiftInfo.shiftTitle}")
     }
 
-    fun shareArchiveEntry(context: Context, entry: JournalRecord) {
+    internal fun archiveDateShiftLabel(entry: JournalRecord): String {
         val dateFormat = SimpleDateFormat("dd.MM.yyyy · HH:mm", RU_LOCALE)
         val dateShort = dateFormat.format(Date(entry.createdAtMs))
         val shiftText = entry.shiftLabel.ifBlank {
             val info = ShiftSchedule.shiftForTimestamp(entry.createdAtMs)
             "${info.shiftTitle} (${if (info.isDayShift) "день" else "ночь"})"
         }
+        return "$dateShort · $shiftText"
+    }
 
+    /** Возвращает 5 упорядоченных разделов журнала (по калию — строго только расчёт/замес). */
+    internal fun decodeArchiveSections(entry: JournalRecord): List<Pair<String, List<JournalRecord>>> {
+        val rawRecords: List<JournalRecord> = when {
+            entry.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY && entry.payloadJson.isNotBlank() -> {
+                decodePayload(entry.payloadJson)
+            }
+            entry.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY -> {
+                return listOf("АРХИВ СМЕНЫ" to listOf(entry))
+            }
+            else -> listOf(entry)
+        }
+        val grouped = rawRecords.groupBy { it.sectionKey }
+        return REPORT_SECTIONS.map { (key, title) ->
+            val raw = grouped[key].orEmpty()
+            val filtered = if (key == "potash_warehouse") raw.filter { isPotashCalcCard(it) } else raw
+            title to filtered
+        }
+    }
+
+    fun shareArchiveEntry(context: Context, entry: JournalRecord) {
+        val dateShift = archiveDateShiftLabel(entry)
         val recordsForReport: List<JournalRecord> = when {
             entry.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY && entry.payloadJson.isNotBlank() -> {
                 decodePayload(entry.payloadJson)
@@ -85,7 +108,7 @@ object ShiftReportGenerator {
                         title = entry.title,
                         note = entry.note,
                         createdAtMs = entry.createdAtMs,
-                        shiftLabel = shiftText,
+                        shiftLabel = entry.shiftLabel,
                     ),
                 )
             }
@@ -95,10 +118,10 @@ object ShiftReportGenerator {
         val file = renderA4Report(
             context = context,
             records = recordsForReport,
-            subtitleDateShift = "$dateShort · $shiftText",
+            subtitleDateShift = dateShift,
             includeEmptySections = entry.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY,
         )
-        sharePngFile(context, file, "Архив журнала · $dateShort · $shiftText")
+        sharePngFile(context, file, "Архив журнала · $dateShift")
     }
 
     private fun decodePayload(rawJson: String): List<JournalRecord> {

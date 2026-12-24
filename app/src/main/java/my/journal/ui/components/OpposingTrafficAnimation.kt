@@ -136,7 +136,9 @@ fun OpposingTrafficAnimation(
         val h = size.height
         if (w < 60f || h < 60f) return@Canvas
 
-        val padX = (w * 0.015f).coerceIn(4f, 16f)
+        val strokeThin = 1.dp.toPx()
+        // Минимальный отступ в половину толщины контура, чтобы края полос шли вровень с карточкой даты и кнопками
+        val padX = strokeThin / 2f
         val divGap = (h * 0.14f).coerceIn(18f, 32f)
         val availH = (h - divGap).coerceAtLeast(48f)
         // Верхняя полоса шире нижней, чтобы полувагоны были заметно крупнее грузовых машин
@@ -148,7 +150,6 @@ fun OpposingTrafficAnimation(
         val divY = railLaneH + divGap / 2f
         val roadTop = railLaneH + divGap
         val roadCy = roadTop + roadLaneH / 2f
-        val strokeThin = 1.dp.toPx()
 
         // ---- 1. Верхняя полоса: ж/д путь + полувагоны с биг-бэгами (3 в ширину) влево (←) ----
         val railRect = RoundRect(

@@ -452,15 +452,9 @@ private fun AnimationHeroCard(
     height: Dp?,
     modifier: Modifier = Modifier,
 ) {
-    val s = LocalUiScale.current
-    Surface(
+    // Без внешней карточки и рамки — полосы анимации лежат прямо на фоне экрана
+    Box(
         modifier = if (height != null) modifier.height(height) else modifier,
-        shape = RoundedCornerShape(s.dp(20f)),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-        ),
     ) {
         OpposingTrafficAnimation(
             enabled = animationsEnabled,

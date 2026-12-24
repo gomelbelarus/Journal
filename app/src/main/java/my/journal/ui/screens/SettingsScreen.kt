@@ -5,6 +5,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -44,6 +46,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -52,7 +55,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,21 +73,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import my.journal.R
 import my.journal.data.AppSettings
+import my.journal.data.RecordsStore
 import my.journal.data.ThemeMode
 import my.journal.tile.JournalTileService
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.GrafikAboutDialog
-import my.journal.ui.components.UpdateCheckNotice
-import my.journal.ui.components.WavyProgressBar
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
-import my.journal.update.UpdateController
-import my.journal.update.UpdateState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    store: RecordsStore,
     onSettingsChange: (AppSettings) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -95,9 +98,42 @@ fun SettingsScreen(
     val s = LocalUiScale.current
     var showTileInstructions by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
-    val updateState by UpdateController.state.collectAsState()
-    val checking = updateState is UpdateState.Checking
-    val showNotice = updateState is UpdateState.UpToDate || updateState is UpdateState.CheckError
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = runCatching {
+            val payload = store.exportBackupJson()
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(payload.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: error("OutputStream is null")
+        }.isSuccess
+        Toast.makeText(
+            context,
+            if (ok) "Резервная копия сохранена" else "Не удалось сохранить резервную копию",
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val result = runCatching {
+            val raw = context.contentResolver.openInputStream(uri)?.use { inp ->
+                inp.bufferedReader(Charsets.UTF_8).readText()
+            } ?: return@runCatching null
+            store.importBackupJson(raw)
+        }.getOrNull()
+        val msg = if (result != null) {
+            "Восстановлено: журналов ${result.first}, записей ${result.second}"
+        } else {
+            "Неверный файл резервной копии"
+        }
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
 
     Scaffold(
         modifier = modifier
@@ -225,52 +261,51 @@ fun SettingsScreen(
                     }
                 }
 
-                // Обновления: без описания и без журнала обновлений — только кнопка проверки
-                SettingsCard(title = "Обновления") {
-                    AnimatedVisibility(visible = checking || showNotice) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = s.dp(18f))
-                                .padding(bottom = s.dp(4f)),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            if (checking) {
-                                WavyProgressBar(progress = null)
-                            } else {
-                                UpdateCheckNotice(
-                                    state = updateState,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textAlign = TextAlign.Start,
-                                )
-                            }
-                        }
-                    }
-
-                    FilledTonalButton(
-                        onClick = {
-                            haptics.tap()
-                            UpdateController.check(context, manual = true)
-                        },
-                        enabled = !checking,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = s.dp(44f)),
-                        contentPadding = PaddingValues(horizontal = s.dp(14f), vertical = s.dp(8f)),
-                        shape = RoundedCornerShape(s.dp(14f)),
+                // Резервное копирование журналов (проверка обновлений выполняется только автоматически)
+                SettingsCard(title = "Резервное копирование журналов") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_update),
-                            contentDescription = null,
-                            modifier = Modifier.size(s.dp(18f)),
-                        )
-                        Spacer(modifier = Modifier.width(s.dp(8f)))
-                        AutoScaledText(
-                            text = stringResource(R.string.update_check_btn),
-                            style = MaterialTheme.typography.labelLarge,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                        )
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.tap()
+                                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
+                                createBackupLauncher.launch("journal-backup-$stamp.json")
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = s.dp(44f)),
+                            contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = s.dp(8f)),
+                            shape = RoundedCornerShape(s.dp(14f)),
+                        ) {
+                            AutoScaledText(
+                                text = "СОЗДАТЬ",
+                                style = MaterialTheme.typography.labelLarge,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                haptics.tap()
+                                restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = s.dp(44f)),
+                            contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = s.dp(8f)),
+                            shape = RoundedCornerShape(s.dp(14f)),
+                        ) {
+                            AutoScaledText(
+                                text = "ВОССТАНОВИТЬ",
+                                style = MaterialTheme.typography.labelLarge,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
 

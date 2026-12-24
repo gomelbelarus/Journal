@@ -240,6 +240,71 @@ class RecordsStore(context: Context) {
         return count
     }
 
+    /** Экспортирует полную резервную копию (архив журналов + активные записи текущей смены) в JSON. */
+    fun exportBackupJson(): String {
+        val root = JSONObject()
+            .put("app", "my.journal")
+            .put("formatVersion", 1)
+            .put("exportedAtMs", System.currentTimeMillis())
+            .put("records", JSONArray(serializeList(_records)))
+            .put("archive", JSONArray(serializeList(_archive)))
+        return root.toString(2)
+    }
+
+    /**
+     * Восстанавливает журналы и активные записи из JSON-файла резервной копии.
+     * Возвращает пару (число журналов в архиве, число активных записей) или null при ошибке формата.
+     */
+    fun importBackupJson(raw: String): Pair<Int, Int>? {
+        return runCatching {
+            val root = JSONObject(raw)
+            val appTag = root.optString("app", "")
+            val hasArchive = root.has("archive")
+            val hasRecords = root.has("records")
+            if (appTag != "my.journal" && !hasArchive && !hasRecords) return null
+
+            val restoredRecords = mutableListOf<JournalRecord>()
+            val restoredArchive = mutableListOf<JournalRecord>()
+            var maxId = 0L
+
+            if (hasRecords) {
+                val rArr = root.getJSONArray("records").toString()
+                maxId = loadListInto(rArr, restoredRecords, maxId).first
+            }
+            if (hasArchive) {
+                val aArr = root.getJSONArray("archive").toString()
+                maxId = loadListInto(aArr, restoredArchive, maxId).first
+            }
+
+            // В архиве хранятся строго журналы смен; по калию оставляем только расчёт/замес
+            restoredArchive.removeAll { it.sectionKey != SHIFT_SNAPSHOT_KEY }
+            val dateFormat = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("ru", "BY"))
+            for (idx in restoredArchive.indices) {
+                val snap = restoredArchive[idx]
+                if (snap.payloadJson.isBlank()) continue
+                val decoded = mutableListOf<JournalRecord>()
+                loadListInto(snap.payloadJson, decoded, 0L)
+                val filtered = filterForJournal(decoded)
+                if (filtered.size != decoded.size) {
+                    val dateShort = dateFormat.format(java.util.Date(snap.createdAtMs))
+                    restoredArchive[idx] = snap.copy(
+                        title = "$dateShort · ${snap.shiftLabel} · записей: ${filtered.size}",
+                        payloadJson = serializeList(filtered),
+                    )
+                }
+            }
+
+            // Заменяем состояние и пересчитываем nextId без коллизий
+            _records.clear()
+            _records.addAll(restoredRecords)
+            _archive.clear()
+            _archive.addAll(restoredArchive.take(MAX_ARCHIVE_ITEMS))
+            if (maxId >= nextId) nextId = maxId + 1L
+            save()
+            _archive.size to _records.size
+        }.getOrNull()
+    }
+
     private fun load() {
         _records.clear()
         _archive.clear()

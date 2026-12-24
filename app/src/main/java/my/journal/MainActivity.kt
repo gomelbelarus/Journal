@@ -153,6 +153,7 @@ class MainActivity : ComponentActivity() {
 
                         AppScreen.Settings -> SettingsScreen(
                             settings = settings,
+                            store = recordsStore,
                             onSettingsChange = { updated ->
                                 settings = updated
                                 preferences.save(updated)

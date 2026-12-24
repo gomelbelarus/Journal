@@ -368,7 +368,7 @@ fun ArchiveScreen(
                         ShiftReportGenerator.archiveDateShiftLabel(openedSnapshot)
                     }
                     val genFooter = remember(openedSnapshot) {
-                        "Сформировано в приложении «Журнал» · " + dateTimeFormat.format(Date(openedSnapshot.createdAtMs))
+                        "Сформировано в приложении «Журнал» · " + dateFormat.format(Date(openedSnapshot.createdAtMs))
                     }
 
                     // Лист предпросмотра журнала (повторяет макет генерируемого PNG-отчёта)

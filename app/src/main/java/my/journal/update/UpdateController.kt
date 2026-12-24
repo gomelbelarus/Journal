@@ -99,6 +99,14 @@ object UpdateController {
     /** Встроенный журнал текущей сборки (резерв, если GitHub недоступен или релизы ещё не опубликованы). */
     val builtInChangelog: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "1.33",
+            title = "1.33 (36)",
+            date = "2026-12-24",
+            notes = listOf(
+                "чёткие видимые границы у карточки даты/смены и карточки анимации в тёмной и светлой теме (вровень с кнопками)",
+            ),
+        ),
+        ChangelogEntry(
             version = "1.32",
             title = "1.32 (35)",
             date = "2026-12-24",

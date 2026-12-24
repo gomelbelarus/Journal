@@ -44,7 +44,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -245,10 +244,10 @@ fun PotashRecordDialog(
         onConfirm(title, note)
     }
 
-    Dialog(
+    AnimatedDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    ) { dismiss ->
         Surface(
             shape = RoundedCornerShape(s.dp(24f)),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -387,7 +386,7 @@ fun PotashRecordDialog(
                     OutlinedButton(
                         onClick = {
                             haptics.tap()
-                            onDismiss()
+                            dismiss()
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -461,14 +460,14 @@ fun PotashCalculatorDialog(
         } else {
             "РАСЧЁТ СКЛАДА · ОСТ: ${formatTonnes(t.closing)} т"
         }
-        val note = "первичный остаток: ${formatTonnes(t.opening)} т, приход: ${formatTonnes(t.incoming)} т, расход: ${formatTonnes(t.outgoing)} т, конечный остаток: ${formatTonnes(t.closing)} т"
+        val note = "ПЕРВИЧНЫЙ ОСТАТОК: ${formatTonnes(t.opening)} Т, ПРИХОД: ${formatTonnes(t.incoming)} Т, РАСХОД: ${formatTonnes(t.outgoing)} Т, КОНЕЧНЫЙ ОСТАТОК: ${formatTonnes(t.closing)} Т"
         onSave(title, note)
     }
 
-    Dialog(
+    AnimatedDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    ) { dismiss ->
         Surface(
             shape = RoundedCornerShape(s.dp(24f)),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -686,7 +685,7 @@ fun PotashCalculatorDialog(
                     OutlinedButton(
                         onClick = {
                             haptics.tap()
-                            onDismiss()
+                            dismiss()
                         },
                         modifier = Modifier
                             .weight(1f)

@@ -47,7 +47,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.util.Locale
 import my.journal.R
@@ -273,10 +272,10 @@ fun ExportRecordDialog(
         onConfirm(title, note)
     }
 
-    Dialog(
+    AnimatedDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    ) { dismiss ->
         Surface(
             shape = RoundedCornerShape(s.dp(24f)),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -526,7 +525,7 @@ fun ExportRecordDialog(
                     OutlinedButton(
                         onClick = {
                             haptics.tap()
-                            onDismiss()
+                            dismiss()
                         },
                         modifier = Modifier
                             .weight(1f)

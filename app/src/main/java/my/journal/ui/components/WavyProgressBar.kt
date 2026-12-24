@@ -1,8 +1,10 @@
 package my.journal.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -24,11 +27,10 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Волнистый индикатор прогресса в стиле Material 3 Expressive («червяк» как в A-Browser / Kucha / GomelBus),
- * написанный на чистом Compose Canvas без зависимости от alpha-версий Material 3.
- *
- * Если [progress] == null — работает в режиме бесконечной волны (во время проверки обновлений).
- * Если [progress] задан (0f..1f) — отображает волнистый ход загрузки APK.
+ * Плавный волнистый индикатор прогресса в стиле Material 3 Expressive:
+ * - при [progress] == null работает в режиме бесконечной волны;
+ * - при [progress] != null сглаживает скачки сетевых чанков через [animateFloatAsState]
+ *   и рисует синусоиду с шагом 1 dp и переиспользуемым Path без лишних аллокаций.
  */
 @Composable
 fun WavyProgressBar(
@@ -42,20 +44,30 @@ fun WavyProgressBar(
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "wave_phase",
     )
     val sweep by transition.animateFloat(
-        initialValue = -0.35f,
+        initialValue = -0.38f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
+            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "wave_sweep",
     )
+
+    // Сглаживание дискретных обновлений прогресса скачивания APK
+    val targetFraction = (progress ?: 0f).coerceIn(0f, 1f)
+    val smoothProgress by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "smooth_download_progress",
+    )
+
+    val path = remember { Path() }
 
     Canvas(
         modifier = modifier
@@ -65,14 +77,16 @@ fun WavyProgressBar(
         val w = size.width
         val cy = size.height / 2f
         val stroke = 3.8.dp.toPx()
-        val amplitude = (size.height - stroke) * 0.38f
-        val wavelength = 24.dp.toPx().coerceAtLeast(18f)
+        val halfStroke = stroke / 2f
+        val amplitude = (size.height - stroke) * 0.34f
+        val wavelength = 26.dp.toPx().coerceAtLeast(20f)
+        val twoPi = (2f * PI).toFloat()
 
-        // Track
+        // Трек
         drawLine(
             color = trackColor,
-            start = Offset(stroke / 2f, cy),
-            end = Offset(w - stroke / 2f, cy),
+            start = Offset(halfStroke, cy),
+            end = Offset(w - halfStroke, cy),
             strokeWidth = stroke,
             cap = StrokeCap.Round,
         )
@@ -81,22 +95,31 @@ fun WavyProgressBar(
         val endX: Float
         if (progress == null) {
             val segW = (w * 0.42f).coerceAtLeast(24f)
-            startX = (sweep * w).coerceIn(stroke / 2f, w - stroke / 2f)
-            endX = (sweep * w + segW).coerceIn(stroke / 2f, w - stroke / 2f)
+            startX = (sweep * w).coerceIn(halfStroke, w - halfStroke)
+            endX = (sweep * w + segW).coerceIn(halfStroke, w - halfStroke)
         } else {
-            startX = stroke / 2f
-            endX = (stroke / 2f + (w - stroke) * progress.coerceIn(0f, 1f))
+            startX = halfStroke
+            endX = (halfStroke + (w - stroke) * smoothProgress).coerceIn(halfStroke, w - halfStroke)
         }
 
         if (endX <= startX + 1f) return@Canvas
 
-        val path = Path()
-        val step = 3.dp.toPx()
+        path.rewind()
+        val step = 1.dp.toPx().coerceAtLeast(1f)
+        val span = (endX - startX).coerceAtLeast(1f)
+        val taperLen = (wavelength * 0.45f).coerceAtMost(span * 0.35f)
         var x = startX
         var first = true
         while (x <= endX) {
-            val angle = (x / wavelength) * (2f * PI).toFloat() - phase
-            val y = cy + sin(angle) * amplitude
+            val edgeFade = if (taperLen > 0.5f) {
+                val dStart = (x - startX) / taperLen
+                val dEnd = (endX - x) / taperLen
+                minOf(dStart, dEnd, 1f).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            val angle = (x / wavelength) * twoPi - phase
+            val y = cy + sin(angle) * amplitude * edgeFade
             if (first) {
                 path.moveTo(x, y)
                 first = false
@@ -105,8 +128,7 @@ fun WavyProgressBar(
             }
             x += step
         }
-        val endY = cy + sin((endX / wavelength) * (2f * PI).toFloat() - phase) * amplitude
-        path.lineTo(endX, endY)
+        path.lineTo(endX, cy)
 
         drawPath(
             path = path,

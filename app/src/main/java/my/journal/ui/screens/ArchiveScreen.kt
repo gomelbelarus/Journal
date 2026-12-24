@@ -58,7 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import my.journal.ui.components.AnimatedDialog
 import kotlinx.coroutines.launch
 import my.journal.R
 import my.journal.data.JournalRecord
@@ -300,7 +300,7 @@ fun ArchiveScreen(
     }
 
     if (showClearDialog) {
-        Dialog(onDismissRequest = { showClearDialog = false }) {
+        AnimatedDialog(onDismissRequest = { showClearDialog = false }) { dismiss ->
             Surface(
                 shape = RoundedCornerShape(s.dp(24f)),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -341,7 +341,7 @@ fun ArchiveScreen(
                             onClick = {
                                 haptics.confirm()
                                 store.clearArchive()
-                                showClearDialog = false
+                                dismiss()
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.error,

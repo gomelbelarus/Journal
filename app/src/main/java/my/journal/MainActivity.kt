@@ -8,8 +8,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -101,12 +105,33 @@ class MainActivity : ComponentActivity() {
                 AnimatedContent(
                     targetState = currentScreen,
                     transitionSpec = {
+                        val enterAnim = tween<androidx.compose.ui.unit.IntOffset>(
+                            durationMillis = 320,
+                            easing = FastOutSlowInEasing,
+                        )
+                        val exitAnim = tween<androidx.compose.ui.unit.IntOffset>(
+                            durationMillis = 280,
+                            easing = FastOutSlowInEasing,
+                        )
+                        val fadeInSpec = tween<Float>(durationMillis = 260, easing = FastOutSlowInEasing)
+                        val fadeOutSpec = tween<Float>(durationMillis = 210, easing = FastOutSlowInEasing)
+                        val scaleInSpec = tween<Float>(durationMillis = 320, easing = FastOutSlowInEasing)
+                        val scaleOutSpec = tween<Float>(durationMillis = 260, easing = FastOutSlowInEasing)
+
                         if (isPopping) {
-                            (slideInHorizontally { -it / 5 } + fadeIn()) togetherWith
-                                (slideOutHorizontally { it / 5 } + fadeOut())
+                            (slideInHorizontally(enterAnim) { -it / 5 } +
+                                fadeIn(fadeInSpec) +
+                                scaleIn(scaleInSpec, initialScale = 0.96f)) togetherWith
+                                (slideOutHorizontally(exitAnim) { it / 4 } +
+                                    fadeOut(fadeOutSpec) +
+                                    scaleOut(scaleOutSpec, targetScale = 0.97f))
                         } else {
-                            (slideInHorizontally { it / 5 } + fadeIn()) togetherWith
-                                (slideOutHorizontally { -it / 5 } + fadeOut())
+                            (slideInHorizontally(enterAnim) { it / 4 } +
+                                fadeIn(fadeInSpec) +
+                                scaleIn(scaleInSpec, initialScale = 0.96f)) togetherWith
+                                (slideOutHorizontally(exitAnim) { -it / 5 } +
+                                    fadeOut(fadeOutSpec) +
+                                    scaleOut(scaleOutSpec, targetScale = 0.97f))
                         }
                     },
                     label = "screen_transition",

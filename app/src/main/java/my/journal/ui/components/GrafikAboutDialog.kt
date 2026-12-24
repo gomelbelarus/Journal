@@ -35,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import my.journal.BuildConfig
 import my.journal.R
 import my.journal.ui.theme.LocalUiScale
@@ -66,7 +65,7 @@ fun GrafikAboutDialog(
         label = "avatar_ring_rotation",
     )
 
-    Dialog(onDismissRequest = onDismiss) {
+    AnimatedDialog(onDismissRequest = onDismiss) { dismiss ->
         Surface(
             shape = RoundedCornerShape(s.dp(28f)),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -149,7 +148,7 @@ fun GrafikAboutDialog(
                 TextButton(
                     onClick = {
                         haptics.tap()
-                        onDismiss()
+                        dismiss()
                     },
                     modifier = Modifier
                         .fillMaxWidth()

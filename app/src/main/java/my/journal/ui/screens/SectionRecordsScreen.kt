@@ -341,7 +341,7 @@ fun SectionRecordsScreen(
     }
 
     if (showAddDialog) {
-        if (meta.screen == AppScreen.Export) {
+        if (meta.screen == AppScreen.Export || meta.screen == AppScreen.LocalRb) {
             ExportRecordDialog(
                 onDismiss = {
                     haptics.tap()
@@ -373,7 +373,7 @@ fun SectionRecordsScreen(
 
     val recordToEdit = editingRecord
     if (recordToEdit != null) {
-        if (meta.screen == AppScreen.Export) {
+        if (meta.screen == AppScreen.Export || meta.screen == AppScreen.LocalRb) {
             ExportRecordDialog(
                 initial = parseExportRecord(recordToEdit.title, recordToEdit.note),
                 isEdit = true,

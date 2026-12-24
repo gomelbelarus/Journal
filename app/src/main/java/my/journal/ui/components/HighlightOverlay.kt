@@ -115,6 +115,8 @@ fun HighlightOverlay(
                 .padding(horizontal = s.dp(20f), vertical = s.dp(16f)),
         ) {
             val isLandscape = maxWidth > maxHeight
+            val stageMaxW = maxWidth
+            val stageMaxH = maxHeight
 
             if (isLandscape) {
                 Row(
@@ -174,7 +176,7 @@ fun HighlightOverlay(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val phoneWidth = minOf(maxWidth * 0.86f, (maxHeight - s.dp(140f)) * 0.53f)
+                        val phoneWidth = minOf(stageMaxW * 0.86f, (stageMaxH - s.dp(140f)) * 0.53f)
                         HighlightStage(
                             page = page,
                             modifier = Modifier

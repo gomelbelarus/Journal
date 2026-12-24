@@ -378,6 +378,7 @@ fun ArchiveScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = s.dp(420f))
+                            .clip(RoundedCornerShape(s.dp(16f)))
                             .border(
                                 width = 1.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
@@ -387,6 +388,7 @@ fun ArchiveScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(s.dp(16f)))
                                 .verticalScroll(rememberScrollState()),
                         ) {
                             // Верхняя акцентная полоса листа
@@ -402,15 +404,15 @@ fun ArchiveScreen(
                                     .padding(horizontal = s.dp(14f), vertical = s.dp(12f)),
                                 verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
                             ) {
-                                // Шапка листа: ЖУРНАЛ + подзаголовок + плашка даты/смены
-                                Row(
+                                // Шапка листа: ЖУРНАЛ + плашка даты/смены, подзаголовок на всю ширину без обрезки
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    verticalArrangement = Arrangement.spacedBy(s.dp(2f)),
                                 ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         AutoScaledText(
                                             text = "ЖУРНАЛ",
@@ -419,29 +421,30 @@ fun ArchiveScreen(
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                         )
-                                        AutoScaledText(
-                                            text = "учета сырья и отгрузки готовой продукции",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            minFontSize = 6.0.sp,
-                                        )
+                                        Spacer(modifier = Modifier.width(s.dp(8f)))
+                                        Surface(
+                                            shape = RoundedCornerShape(s.dp(10f)),
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                                        ) {
+                                            AutoScaledText(
+                                                text = headerDateShift,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                maxLines = 1,
+                                                minFontSize = 6.0.sp,
+                                                modifier = Modifier.padding(horizontal = s.dp(8f), vertical = s.dp(4f)),
+                                            )
+                                        }
                                     }
-                                    Spacer(modifier = Modifier.width(s.dp(8f)))
-                                    Surface(
-                                        shape = RoundedCornerShape(s.dp(10f)),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
-                                    ) {
-                                        AutoScaledText(
-                                            text = headerDateShift,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            maxLines = 1,
-                                            minFontSize = 6.0.sp,
-                                            modifier = Modifier.padding(horizontal = s.dp(8f), vertical = s.dp(4f)),
-                                        )
-                                    }
+                                    AutoScaledText(
+                                        text = "учета сырья и отгрузки готовой продукции",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        minFontSize = 6.0.sp,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                 }
 
                                 HorizontalDivider(
@@ -515,24 +518,36 @@ fun ArchiveScreen(
                                                             shape = RoundedCornerShape(s.dp(10f)),
                                                         ),
                                                 ) {
+                                                    val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
+                                                        rec.title.trim().startsWith("РАСЧЁТ") &&
+                                                        rec.note.isNotBlank()
                                                     Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .padding(horizontal = s.dp(10f), vertical = s.dp(7f)),
+                                                            .padding(horizontal = s.dp(10f), vertical = s.dp(8f)),
                                                         verticalArrangement = Arrangement.spacedBy(2.dp),
                                                     ) {
-                                                        Text(
-                                                            text = rec.title,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = MaterialTheme.colorScheme.onSurface,
-                                                        )
-                                                        if (rec.note.isNotBlank()) {
+                                                        if (hideCalcTitle) {
                                                             Text(
                                                                 text = rec.note,
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = MaterialTheme.colorScheme.onSurface,
                                                             )
+                                                        } else {
+                                                            Text(
+                                                                text = rec.title,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.onSurface,
+                                                            )
+                                                            if (rec.note.isNotBlank()) {
+                                                                Text(
+                                                                    text = rec.note,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }

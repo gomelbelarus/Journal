@@ -48,7 +48,7 @@ object ShiftReportGenerator {
         "export" to "ОТГРУЗКА НА ЭКСПОРТ",
         "local_rb" to "ОТГРУЗКА ПО РБ",
         "packing_sites" to "ФАСОВКА НА ПЛОЩАДКИ",
-        "potash_warehouse" to "СКЛАД ХЛОРИСТОГО КАЛИЯ (РАСЧЁТ)",
+        "potash_warehouse" to "СКЛАД ХЛОРИСТОГО КАЛИЯ",
         "other_transfers" to "ПРОЧИЕ ПЕРЕМЕЩЕНИЯ",
     )
 
@@ -236,11 +236,20 @@ object ShiftReportGenerator {
                 neededHeight += 52f
             } else {
                 for (rec in list) {
-                    val tl = makeLayout(rec.title, rowTitlePaint, textW)
-                    var boxH = innerPadY * 2f + tl.height
-                    if (rec.note.isNotBlank()) {
-                        val nl = makeLayout(rec.note, rowNotePaint, textW)
-                        boxH += 6f + nl.height
+                    val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
+                        rec.title.trim().startsWith("РАСЧЁТ") &&
+                        rec.note.isNotBlank()
+                    var boxH = innerPadY * 2f
+                    if (hideCalcTitle) {
+                        val nl = makeLayout(rec.note, rowTitlePaint, textW)
+                        boxH += nl.height
+                    } else {
+                        val tl = makeLayout(rec.title, rowTitlePaint, textW)
+                        boxH += tl.height
+                        if (rec.note.isNotBlank()) {
+                            val nl = makeLayout(rec.note, rowNotePaint, textW)
+                            boxH += 6f + nl.height
+                        }
                     }
                     neededHeight += boxH + 12f
                 }
@@ -306,9 +315,17 @@ object ShiftReportGenerator {
                 y += 48f
             } else {
                 for (rec in list) {
-                    val tl = makeLayout(rec.title, rowTitlePaint, textW)
-                    val nl = if (rec.note.isNotBlank()) makeLayout(rec.note, rowNotePaint, textW) else null
-                    val boxH = innerPadY * 2f + tl.height + (if (nl != null) 6f + nl.height else 0f)
+                    val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
+                        rec.title.trim().startsWith("РАСЧЁТ") &&
+                        rec.note.isNotBlank()
+                    val tl = if (hideCalcTitle) null else makeLayout(rec.title, rowTitlePaint, textW)
+                    val nl = if (rec.note.isNotBlank()) {
+                        makeLayout(rec.note, if (hideCalcTitle) rowTitlePaint else rowNotePaint, textW)
+                    } else null
+                    val contentH = (tl?.height ?: 0) +
+                        (if (tl != null && nl != null) 6f else 0f) +
+                        (nl?.height ?: 0)
+                    val boxH = innerPadY * 2f + contentH
                     val rect = RectF(MARGIN_X, y, A4_WIDTH - MARGIN_X, y + boxH)
 
                     fillPaint.color = cardBg
@@ -319,9 +336,13 @@ object ShiftReportGenerator {
 
                     canvas.save()
                     canvas.translate(MARGIN_X + innerPadX, y + innerPadY)
-                    tl.draw(canvas)
-                    if (nl != null) {
-                        canvas.translate(0f, tl.height + 6f)
+                    if (tl != null) {
+                        tl.draw(canvas)
+                        if (nl != null) {
+                            canvas.translate(0f, tl.height + 6f)
+                            nl.draw(canvas)
+                        }
+                    } else if (nl != null) {
                         nl.draw(canvas)
                     }
                     canvas.restore()

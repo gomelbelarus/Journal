@@ -402,24 +402,13 @@ fun ArchiveScreen(
                                 .heightIn(min = s.dp(46f)),
                             shape = RoundedCornerShape(s.dp(16f)),
                         ) {
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_share),
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .size(s.dp(18f)),
-                                )
-                                AutoScaledText(
-                                    text = "ПОДЕЛИТЬСЯ",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .align(Alignment.Center)
-                                        .padding(horizontal = s.dp(20f)),
-                                )
-                            }
+                            AutoScaledText(
+                                text = "ПОДЕЛИТЬСЯ",
+                                style = MaterialTheme.typography.labelLarge,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }

@@ -508,7 +508,6 @@ private fun ButtonsStack(
         ) {
             SecondaryActionButton(
                 text = stringResource(R.string.btn_settings),
-                iconRes = R.drawable.ic_settings,
                 height = buttonHeight,
                 onClick = {
                     haptics.tap()
@@ -518,7 +517,6 @@ private fun ButtonsStack(
             )
             SecondaryActionButton(
                 text = stringResource(R.string.btn_share),
-                iconRes = R.drawable.ic_share,
                 height = buttonHeight,
                 onClick = {
                     haptics.tap()
@@ -587,7 +585,6 @@ private fun SectionActionButton(
 @Composable
 private fun SecondaryActionButton(
     text: String,
-    @DrawableRes iconRes: Int,
     height: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -595,32 +592,24 @@ private fun SecondaryActionButton(
     val s = LocalUiScale.current
     val upperText = text.uppercase(RU_LOCALE)
     val baseFont = MaterialTheme.typography.labelLarge
-    val fontStyle = baseFont.copy(fontWeight = FontWeight.SemiBold)
+    val fontStyle = baseFont.copy(
+        fontSize = (baseFont.fontSize.value * 1.04f).sp,
+        fontWeight = FontWeight.SemiBold,
+    )
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.height(height),
         shape = RoundedCornerShape(s.dp(20f)),
-        contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = 2.dp),
+        contentPadding = PaddingValues(horizontal = s.dp(14f), vertical = 2.dp),
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(s.dp(20f)),
-            )
-            AutoScaledText(
-                text = upperText,
-                style = fontStyle,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                minFontSize = 6.0.sp,
-                maxSteps = 16,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = s.dp(24f)),
-            )
-        }
+        AutoScaledText(
+            text = upperText,
+            style = fontStyle,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            minFontSize = 6.0.sp,
+            maxSteps = 16,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

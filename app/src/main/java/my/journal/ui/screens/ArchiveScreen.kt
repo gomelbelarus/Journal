@@ -57,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +71,7 @@ import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
 import my.journal.model.ShiftSchedule
 import my.journal.model.sectionTitleForKey
+import my.journal.report.ShiftReportGenerator
 import my.journal.ui.components.AnimatedDialog
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.rememberHaptics
@@ -91,6 +94,7 @@ fun ArchiveScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
     val scope = rememberCoroutineScope()
@@ -293,14 +297,16 @@ fun ArchiveScreen(
                                         Alignment.CenterEnd
                                     },
                                 ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_delete),
-                                        contentDescription = "Удалить",
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                                        modifier = Modifier
-                                            .size(s.dp(22f))
-                                            .graphicsLayer { scaleX = sc; scaleY = sc },
-                                    )
+                                    if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_delete),
+                                            contentDescription = "Удалить",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier
+                                                .size(s.dp(22f))
+                                                .graphicsLayer { scaleX = sc; scaleY = sc },
+                                        )
+                                    }
                                 }
                             },
                         ) {
@@ -308,13 +314,13 @@ fun ArchiveScreen(
                                 record = record,
                                 dateLabel = dateText,
                                 shiftLabel = shiftName,
-                                onClick = if (record.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY) {
-                                    {
-                                        haptics.tap()
-                                        detailRecord = record
-                                    }
-                                } else {
-                                    null
+                                onClick = {
+                                    haptics.tap()
+                                    detailRecord = record
+                                },
+                                onShare = {
+                                    haptics.tap()
+                                    ShiftReportGenerator.shareArchiveEntry(context, record)
                                 },
                             )
                         }
@@ -366,14 +372,37 @@ fun ArchiveScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Button(
-                        onClick = { haptics.tap(); dismiss() },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = s.dp(46f)),
-                        shape = RoundedCornerShape(s.dp(16f)),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
                     ) {
-                        AutoScaledText("ЗАКРЫТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+                        OutlinedButton(
+                            onClick = { haptics.tap(); dismiss() },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = s.dp(46f)),
+                            shape = RoundedCornerShape(s.dp(16f)),
+                        ) {
+                            AutoScaledText("ЗАКРЫТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1)
+                        }
+                        Button(
+                            onClick = {
+                                haptics.confirm()
+                                ShiftReportGenerator.shareArchiveEntry(context, openedSnapshot)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = s.dp(46f)),
+                            shape = RoundedCornerShape(s.dp(16f)),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_share),
+                                contentDescription = null,
+                                modifier = Modifier.size(s.dp(18f)),
+                            )
+                            Spacer(modifier = Modifier.width(s.dp(6f)))
+                            AutoScaledText("ПОДЕЛИТЬСЯ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -445,7 +474,8 @@ private fun ArchiveRecordCard(
     record: JournalRecord,
     dateLabel: String,
     shiftLabel: String,
-    onClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+    onShare: () -> Unit,
 ) {
     val s = LocalUiScale.current
     val isSnapshot = record.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY
@@ -458,26 +488,23 @@ private fun ArchiveRecordCard(
     Surface(
         shape = shape,
         color = if (isSnapshot) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+            lerp(
+                MaterialTheme.colorScheme.surfaceContainerLow,
+                MaterialTheme.colorScheme.secondaryContainer,
+                0.65f,
+            )
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (onClick != null) {
-                    Modifier
-                        .clip(shape)
-                        .clickable(onClick = onClick)
-                } else {
-                    Modifier
-                },
-            ),
+            .clip(shape)
+            .clickable(onClick = onClick),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = s.dp(16f), vertical = s.dp(12f)),
+                .padding(start = s.dp(16f), end = s.dp(6f), top = s.dp(8f), bottom = s.dp(12f)),
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
@@ -494,12 +521,23 @@ private fun ArchiveRecordCard(
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.width(s.dp(8f)))
+                Spacer(modifier = Modifier.width(s.dp(6f)))
                 Text(
                     text = dateLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                IconButton(
+                    onClick = onShare,
+                    modifier = Modifier.size(s.dp(34f)),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_share),
+                        contentDescription = "Поделиться",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(s.dp(18f)),
+                    )
+                }
             }
             Text(
                 text = shiftLabel,

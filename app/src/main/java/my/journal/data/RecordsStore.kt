@@ -15,6 +15,7 @@ data class JournalRecord(
     val note: String = "",
     val createdAtMs: Long,
     val shiftLabel: String = "",
+    val payloadJson: String = "",
 )
 
 /**
@@ -141,6 +142,7 @@ class RecordsStore(context: Context) {
             note = body,
             createdAtMs = now,
             shiftLabel = shiftTag,
+            payloadJson = serializeList(snapshotItems),
         )
         _archive.add(0, snapshot)
         if (_archive.size > MAX_ARCHIVE_ITEMS) {
@@ -232,6 +234,7 @@ class RecordsStore(context: Context) {
                 if (note != rawNote) migrated = true
                 val createdAtMs = obj.optLong("createdAtMs", 0L)
                 val shiftLabel = obj.optString("shiftLabel", "")
+                val payloadJson = obj.optString("payloadJson", "")
                 if (id > 0L && sectionKey.isNotBlank() && title.isNotBlank() && createdAtMs > 0L) {
                     target.add(
                         JournalRecord(
@@ -241,6 +244,7 @@ class RecordsStore(context: Context) {
                             note = note,
                             createdAtMs = createdAtMs,
                             shiftLabel = shiftLabel,
+                            payloadJson = payloadJson,
                         ),
                     )
                     if (id > maxId) maxId = id
@@ -268,7 +272,8 @@ class RecordsStore(context: Context) {
                     .put("title", rec.title)
                     .put("note", rec.note)
                     .put("createdAtMs", rec.createdAtMs)
-                    .put("shiftLabel", rec.shiftLabel),
+                    .put("shiftLabel", rec.shiftLabel)
+                    .put("payloadJson", rec.payloadJson),
             )
         }
         return array.toString()

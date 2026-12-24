@@ -70,6 +70,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -703,21 +704,23 @@ private fun SwipeableRecordCard(
                     .padding(horizontal = 24.dp),
                 contentAlignment = iconAlign,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_delete),
-                    contentDescription = "Удалить",
-                    tint = if (armed) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .size(22.dp)
-                        .graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
+                if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = "Удалить",
+                        tint = if (armed) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                )
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                    )
+                }
             }
         },
     ) {
@@ -725,7 +728,11 @@ private fun SwipeableRecordCard(
         Surface(
             shape = shape,
             color = if (isCalcCard) {
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+                lerp(
+                    MaterialTheme.colorScheme.surfaceContainerLow,
+                    MaterialTheme.colorScheme.secondaryContainer,
+                    0.75f,
+                )
             } else {
                 MaterialTheme.colorScheme.surfaceContainerLow
             },

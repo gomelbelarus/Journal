@@ -27,7 +27,9 @@ import my.journal.data.AppPreferences
 import my.journal.data.RecordsStore
 import my.journal.data.ThemeMode
 import my.journal.model.AppScreen
+import my.journal.model.ShiftSchedule
 import my.journal.model.sectionMetaFor
+import my.journal.report.ShiftReportGenerator
 import my.journal.ui.components.UpdateSheetHost
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.screens.ArchiveScreen
@@ -186,12 +188,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun shareApp() {
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, getString(R.string.app_name))
-            putExtra(Intent.EXTRA_TEXT, getString(R.string.share_text))
-        }
-        val chooser = Intent.createChooser(sendIntent, getString(R.string.share_chooser_title))
-        startActivity(chooser)
+        recordsStore.pruneExpired()
+        ShiftReportGenerator.shareCurrentShift(
+            context = this,
+            records = recordsStore.records,
+            shiftInfo = ShiftSchedule.currentShift(),
+        )
     }
 }

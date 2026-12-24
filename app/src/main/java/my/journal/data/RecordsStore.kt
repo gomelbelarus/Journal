@@ -87,22 +87,41 @@ class RecordsStore(context: Context) {
         save()
     }
 
-    /** Переносит все записи указанного раздела в архив и очищает активный список. */
+    /** Очищает все активные записи указанного раздела (отдельные строки в архив журналов не попадают). */
     fun clearSection(sectionKey: String): Int {
-        val toArchive = _records.filter { it.sectionKey == sectionKey }
-        if (toArchive.isEmpty()) return 0
+        val removed = _records.count { it.sectionKey == sectionKey }
+        if (removed == 0) return 0
         _records.removeAll { it.sectionKey == sectionKey }
-        prependToArchive(toArchive)
         save()
-        return toArchive.size
+        return removed
     }
 
-    /** Переносит все записи старше 12 часов в архив. */
+    /** Удаляет активные записи старше 12 часов, сохраняя их в архиве строго целыми журналами смен. */
     fun pruneExpired(nowMs: Long = System.currentTimeMillis()): Int {
         val expired = _records.filter { nowMs - it.createdAtMs >= TTL_MS }
         if (expired.isEmpty()) return 0
         _records.removeAll { nowMs - it.createdAtMs >= TTL_MS }
-        prependToArchive(expired)
+        // Группируем истёкшие записи по сменам, чтобы в архив попадали только журналы (без отдельных строк)
+        val byShift = expired.groupBy { rec ->
+            val info = ShiftSchedule.shiftForTimestamp(rec.createdAtMs)
+            val tag = "${info.shiftTitle} (${if (info.isDayShift) "день" else "ночь"})"
+            Triple(shiftStartDayKey(rec.createdAtMs, info.isDayShift), tag, info.isDayShift)
+        }
+        for ((key, items) in byShift) {
+            val (dayKey, shiftTag, isDay) = key
+            val journalItems = filterForJournal(items)
+            if (journalItems.isEmpty()) continue
+            val ts = items.maxOf { it.createdAtMs }
+            val existingIdx = _archive.indexOfFirst { ex ->
+                ex.sectionKey == SHIFT_SNAPSHOT_KEY &&
+                    ex.shiftLabel == shiftTag &&
+                    shiftStartDayKey(ex.createdAtMs, isDay) == dayKey
+            }
+            // Если журнал этой смены уже сохранён вручную — не перезаписываем его неполным остатком
+            if (existingIdx < 0) {
+                upsertJournalSnapshot(journalItems, shiftTag, dayKey, isDay, ts)
+            }
+        }
         save()
         return expired.size
     }
@@ -115,20 +134,26 @@ class RecordsStore(context: Context) {
         return String.format(java.util.Locale.US, "%02d.%02d.%04d", day.dayOfMonth, day.monthValue, day.year)
     }
 
-    /**
-     * Сохраняет текущее состояние журнала в архив (не удаляя активные записи).
-     * При повторном нажатии в течение той же смены (включая ночную через полночь)
-     * существующая запись текущей смены ЗАМЕНЯЕТСЯ без создания дубликата.
-     */
-    fun archiveCurrentShift(shiftInfo: ShiftInfo): Pair<Int, Boolean> {
-        pruneExpired()
-        if (_records.isEmpty()) return 0 to false
-        val snapshotItems = _records.toList()
-        val shiftTag = "${shiftInfo.shiftTitle} (${if (shiftInfo.isDayShift) "день" else "ночь"})"
-        val now = System.currentTimeMillis()
-        val shiftDayKey = shiftStartDayKey(now, shiftInfo.isDayShift)
+    private fun isPotashCalcTitle(title: String): Boolean {
+        val t = title.trim()
+        return t.startsWith("РАСЧЁТ") || t.startsWith("ЗАМЕС ")
+    }
+
+    /** В журнал попадают все разделы, а по складу хлористого калия — только запись расчёта / замеса. */
+    private fun filterForJournal(items: List<JournalRecord>): List<JournalRecord> =
+        items.filter { rec ->
+            rec.sectionKey != "potash_warehouse" || isPotashCalcTitle(rec.title)
+        }
+
+    private fun upsertJournalSnapshot(
+        snapshotItems: List<JournalRecord>,
+        shiftTag: String,
+        shiftDayKey: String,
+        isDayShift: Boolean,
+        timestampMs: Long,
+    ): Boolean {
         val dateFormat = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("ru", "BY"))
-        val dateShort = dateFormat.format(java.util.Date(now))
+        val dateShort = dateFormat.format(java.util.Date(timestampMs))
         val body = buildString {
             val grouped = snapshotItems.groupBy { it.sectionKey }
             val sectionNames = mapOf(
@@ -151,14 +176,14 @@ class RecordsStore(context: Context) {
         val replaced = _archive.removeAll { existing ->
             existing.sectionKey == SHIFT_SNAPSHOT_KEY &&
                 existing.shiftLabel == shiftTag &&
-                shiftStartDayKey(existing.createdAtMs, shiftInfo.isDayShift) == shiftDayKey
+                shiftStartDayKey(existing.createdAtMs, isDayShift) == shiftDayKey
         }
         val snapshot = JournalRecord(
             id = nextId++,
             sectionKey = SHIFT_SNAPSHOT_KEY,
             title = "$dateShort · $shiftTag · записей: ${snapshotItems.size}",
             note = body,
-            createdAtMs = now,
+            createdAtMs = timestampMs,
             shiftLabel = shiftTag,
             payloadJson = serializeList(snapshotItems),
         )
@@ -166,6 +191,28 @@ class RecordsStore(context: Context) {
         if (_archive.size > MAX_ARCHIVE_ITEMS) {
             _archive.subList(MAX_ARCHIVE_ITEMS, _archive.size).clear()
         }
+        return replaced
+    }
+
+    /**
+     * Сохраняет текущее состояние журнала в архив (не удаляя активные записи).
+     * При повторном нажатии в течение той же смены (включая ночную через полночь)
+     * существующая запись текущей смены ЗАМЕНЯЕТСЯ без создания дубликата.
+     */
+    fun archiveCurrentShift(shiftInfo: ShiftInfo): Pair<Int, Boolean> {
+        pruneExpired()
+        val snapshotItems = filterForJournal(_records)
+        if (snapshotItems.isEmpty()) return 0 to false
+        val shiftTag = "${shiftInfo.shiftTitle} (${if (shiftInfo.isDayShift) "день" else "ночь"})"
+        val now = System.currentTimeMillis()
+        val shiftDayKey = shiftStartDayKey(now, shiftInfo.isDayShift)
+        val replaced = upsertJournalSnapshot(
+            snapshotItems = snapshotItems,
+            shiftTag = shiftTag,
+            shiftDayKey = shiftDayKey,
+            isDayShift = shiftInfo.isDayShift,
+            timestampMs = now,
+        )
         save()
         return snapshotItems.size to replaced
     }
@@ -193,17 +240,6 @@ class RecordsStore(context: Context) {
         return count
     }
 
-    private fun prependToArchive(items: List<JournalRecord>) {
-        val existingIds = _archive.mapTo(HashSet()) { it.id }
-        val fresh = items.filter { it.id !in existingIds }.sortedByDescending { it.createdAtMs }
-        if (fresh.isNotEmpty()) {
-            _archive.addAll(0, fresh)
-            if (_archive.size > MAX_ARCHIVE_ITEMS) {
-                _archive.subList(MAX_ARCHIVE_ITEMS, _archive.size).clear()
-            }
-        }
-    }
-
     private fun load() {
         _records.clear()
         _archive.clear()
@@ -212,8 +248,10 @@ class RecordsStore(context: Context) {
         maxId = rRes.first
         val aRes = loadListInto(prefs.getString(KEY_ARCHIVE, null), _archive, maxId)
         maxId = aRes.first
+        // В архиве журналов хранятся строго журналы смен — удаляем старые отдельные строки (калий и др.)
+        val droppedLoose = _archive.removeAll { it.sectionKey != SHIFT_SNAPSHOT_KEY }
         if (maxId >= nextId) nextId = maxId + 1L
-        if (rRes.second || aRes.second) save()
+        if (rRes.second || aRes.second || droppedLoose) save()
     }
 
     private fun migratePotashCalcNote(title: String, note: String): String {

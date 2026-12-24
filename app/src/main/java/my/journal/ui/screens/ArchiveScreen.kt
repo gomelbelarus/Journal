@@ -239,7 +239,7 @@ fun ArchiveScreen(
                 ) {
                     item {
                         Text(
-                            text = "Записей в архиве: ${items.size}",
+                            text = "Журналов в архиве: ${items.size}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = s.dp(4f)),
@@ -487,7 +487,7 @@ private fun ArchiveRecordCard(
     val s = LocalUiScale.current
     val isSnapshot = record.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY
     val sectionTitleRes = sectionTitleForKey(record.sectionKey)
-    val badgeText = if (isSnapshot) "АРХИВ СМЕНЫ" else {
+    val badgeText = if (isSnapshot) "ЖУРНАЛ СМЕНЫ" else {
         if (sectionTitleRes != null) stringResource(sectionTitleRes) else record.sectionKey
     }
 

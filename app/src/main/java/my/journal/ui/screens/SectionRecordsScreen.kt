@@ -608,7 +608,7 @@ fun SectionRecordsScreen(
                     scope.launch {
                         snackbarHostState.currentSnackbarData?.dismiss()
                         snackbarHostState.showSnackbar(
-                            message = "Перенесено в архив: $moved",
+                            message = "Удалено записей: $moved",
                             duration = SnackbarDuration.Short,
                         )
                     }

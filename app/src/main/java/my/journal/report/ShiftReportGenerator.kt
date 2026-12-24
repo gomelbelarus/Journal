@@ -311,8 +311,6 @@ object ShiftReportGenerator {
         canvas.drawLine(MARGIN_X, footerY, A4_WIDTH - MARGIN_X, footerY, strokePaint)
         val genTime = SimpleDateFormat("dd.MM.yyyy HH:mm", RU_LOCALE).format(Date())
         canvas.drawText("Сформировано в приложении «Журнал» · $genTime", MARGIN_X, footerY + 38f, footerPaint)
-        val a4Tag = "Лист A4"
-        canvas.drawText(a4Tag, A4_WIDTH - MARGIN_X - footerPaint.measureText(a4Tag), footerY + 38f, footerPaint)
 
         // Сохранение в cacheDir/reports/
         val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }

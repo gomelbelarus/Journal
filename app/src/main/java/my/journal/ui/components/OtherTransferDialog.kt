@@ -283,7 +283,7 @@ fun OtherTransferDialog(
                                     else MaterialTheme.colorScheme.onSurface,
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
-                                    minFontSize = 8.5.sp,
+                                    minFontSize = 6.0.sp,
                                 )
                             }
                         }
@@ -311,7 +311,7 @@ fun OtherTransferDialog(
                                 OutlinedTextField(
                                     value = fromPlace,
                                     onValueChange = { fromPlace = it },
-                                    label = { Text("откуда") },
+                                    label = { AutoScaledText("откуда", maxLines = 1, minFontSize = 6.5.sp) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
                                         capitalization = KeyboardCapitalization.Sentences,
@@ -323,7 +323,7 @@ fun OtherTransferDialog(
                                 OutlinedTextField(
                                     value = toPlace,
                                     onValueChange = { toPlace = it },
-                                    label = { Text("куда") },
+                                    label = { AutoScaledText("куда", maxLines = 1, minFontSize = 6.5.sp) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
                                         capitalization = KeyboardCapitalization.Sentences,
@@ -418,7 +418,7 @@ fun OtherTransferDialog(
                                 OutlinedTextField(
                                     value = site,
                                     onValueChange = { site = it },
-                                    label = { Text("площадка") },
+                                    label = { AutoScaledText("площадка", maxLines = 1, minFontSize = 6.5.sp) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
                                         capitalization = KeyboardCapitalization.Sentences,

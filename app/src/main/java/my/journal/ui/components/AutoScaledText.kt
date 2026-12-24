@@ -22,8 +22,8 @@ import androidx.compose.ui.unit.sp
 
 /**
  * Текст с автоматическим адаптивным уменьшением шрифта (auto-sizing),
- * чтобы подписи на всех кнопках, вкладках и заголовках никогда не обрезались
- * и не переносились неаккуратно при любых размерах экрана и системном масштабе шрифта.
+ * чтобы подписи на всех кнопках, диалогах, вкладках и заголовках никогда не переносились,
+ * не обрезались и не вызывали смещений на любых разрешениях экрана и масштабах шрифта Android.
  */
 @Composable
 fun AutoScaledText(
@@ -34,20 +34,20 @@ fun AutoScaledText(
     fontWeight: FontWeight? = null,
     textAlign: TextAlign = TextAlign.Start,
     maxLines: Int = 1,
-    minFontSize: TextUnit = 9.5.sp,
-    stepRatio: Float = 0.92f,
-    maxSteps: Int = 8,
+    minFontSize: TextUnit = 6.0.sp,
+    stepRatio: Float = 0.90f,
+    maxSteps: Int = 16,
 ) {
     val densityScale = LocalDensity.current.fontScale
     val baseSize = if (style.fontSize != TextUnit.Unspecified) style.fontSize else 14.sp
-    val baseLine = if (style.lineHeight != TextUnit.Unspecified) style.lineHeight else (baseSize.value * 1.28f).sp
+    val baseLine = if (style.lineHeight != TextUnit.Unspecified) style.lineHeight else (baseSize.value * 1.24f).sp
     val minSp = minFontSize.value.coerceAtMost(baseSize.value)
 
     var fontSizeSp by remember(text, baseSize, maxLines, densityScale) { mutableStateOf(baseSize.value) }
     var steps by remember(text, baseSize, maxLines, densityScale) { mutableIntStateOf(0) }
     var readyToDraw by remember(text, baseSize, maxLines, densityScale) { mutableStateOf(false) }
 
-    val lineScale = (fontSizeSp / baseSize.value).coerceIn(0.6f, 1.0f)
+    val lineScale = (fontSizeSp / baseSize.value).coerceIn(0.45f, 1.0f)
 
     Text(
         text = text,
@@ -66,9 +66,9 @@ fun AutoScaledText(
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { result ->
             val overflow = result.didOverflowWidth || result.didOverflowHeight
-            if (overflow && steps < maxSteps && fontSizeSp > minSp + 0.25f) {
+            if (overflow && steps < maxSteps && fontSizeSp > minSp + 0.15f) {
                 val next = (fontSizeSp * stepRatio).coerceAtLeast(minSp)
-                if (next < fontSizeSp - 0.1f) {
+                if (next < fontSizeSp - 0.05f) {
                     fontSizeSp = next
                     steps += 1
                 } else {

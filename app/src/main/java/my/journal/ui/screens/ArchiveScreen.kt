@@ -160,18 +160,25 @@ fun ArchiveScreen(
                             .heightIn(min = s.dp(50f)),
                         shape = RoundedCornerShape(s.dp(16f)),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_delete),
-                            contentDescription = null,
-                            modifier = Modifier.size(s.dp(18f)),
-                        )
-                        Spacer(modifier = Modifier.width(s.dp(8f)))
-                        AutoScaledText(
-                            text = "ОЧИСТИТЬ",
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            textAlign = TextAlign.Center,
-                        )
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_delete),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .size(s.dp(20f)),
+                            )
+                            AutoScaledText(
+                                text = "ОЧИСТИТЬ",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(horizontal = s.dp(26f)),
+                            )
+                        }
                     }
                 }
             }
@@ -395,13 +402,24 @@ fun ArchiveScreen(
                                 .heightIn(min = s.dp(46f)),
                             shape = RoundedCornerShape(s.dp(16f)),
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_share),
-                                contentDescription = null,
-                                modifier = Modifier.size(s.dp(18f)),
-                            )
-                            Spacer(modifier = Modifier.width(s.dp(6f)))
-                            AutoScaledText("ПОДЕЛИТЬСЯ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, maxLines = 1)
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_share),
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .size(s.dp(18f)),
+                                )
+                                AutoScaledText(
+                                    text = "ПОДЕЛИТЬСЯ",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(horizontal = s.dp(20f)),
+                                )
+                            }
                         }
                     }
                 }

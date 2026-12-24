@@ -53,6 +53,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Locale
 import kotlinx.coroutines.delay
 import my.journal.R
 import my.journal.data.RecordsStore
@@ -68,6 +70,8 @@ import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
 import my.journal.update.UpdateController
 import my.journal.update.UpdateState
+
+private val RU_LOCALE = Locale("ru", "BY")
 
 @Composable
 fun HomeScreen(
@@ -143,99 +147,109 @@ private fun PortraitPhoneLayout(
     onArchiveCurrentShift: () -> Unit,
     onShare: () -> Unit,
 ) {
-    val scrollState = rememberScrollState()
     val s = LocalUiScale.current
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState),
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
+        val totalH = maxHeight
+        val isShort = totalH < 720.dp
+        val vPad = if (isShort) 8.dp else 12.dp
+        val spacing = if (isShort) 6.dp else 9.dp
+        // 7 рядов кнопок: 5 разделов + разделённый ряд архива + нижний ряд (настройки/поделиться)
+        val headerEst = if (isShort) 66.dp else 76.dp
+        val dateCardEst = if (isShort) 54.dp else 64.dp
+        val midGaps = if (isShort) 22.dp else 30.dp
+        val remaining = (totalH - vPad * 2 - headerEst - dateCardEst - midGaps).coerceAtLeast(360.dp)
+        val animHeight = (remaining * 0.25f).coerceIn(104.dp, 184.dp)
+        val buttonsArea = (remaining - animHeight - 6.dp).coerceAtLeast(250.dp)
+        val buttonHeight = ((buttonsArea - spacing * 6) / 7f).coerceIn(42.dp, 64.dp)
+
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(horizontal = s.dp(18f), vertical = s.dp(14f)),
+                .fillMaxSize()
+                .widthIn(max = 580.dp)
+                .padding(horizontal = s.dp(16f), vertical = vPad),
             horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Заголовок выровнен по левому краю карточек с небольшим оптическим отступом от скруглённого угла
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = s.dp(4f), vertical = s.dp(2f)),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.Start,
             ) {
+                // Заголовок выровнен по левому краю карточек с небольшим оптическим отступом
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = s.dp(4f)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AutoScaledText(
+                        text = stringResource(R.string.app_name).uppercase(RU_LOCALE),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.Start,
+                        maxLines = 1,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = s.dp(14f)),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = checking,
+                            modifier = Modifier.fillMaxWidth(),
+                            enter = expandHorizontally(
+                                spring(dampingRatio = 0.8f, stiffness = 300f),
+                                expandFrom = Alignment.End,
+                            ) + fadeIn(),
+                            exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                        ) {
+                            WavyProgressBar(progress = null)
+                        }
+                        UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
+                    }
+                }
                 AutoScaledText(
-                    text = stringResource(R.string.app_name).uppercase(),
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    text = stringResource(R.string.app_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Start,
                     maxLines = 1,
-                )
-                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(start = s.dp(16f)),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = checking,
-                        modifier = Modifier.fillMaxWidth(),
-                        enter = expandHorizontally(
-                            spring(dampingRatio = 0.8f, stiffness = 300f),
-                            expandFrom = Alignment.End,
-                        ) + fadeIn(),
-                        exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
-                    ) {
-                        WavyProgressBar(progress = null)
-                    }
-                    UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
-                }
+                        .fillMaxWidth()
+                        .padding(start = s.dp(4f), end = s.dp(4f), bottom = if (isShort) 6.dp else 10.dp),
+                )
+
+                DateAndShiftCard(
+                    shiftInfo = shiftInfo,
+                    compact = isShort,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Spacer(modifier = Modifier.height(if (isShort) 7.dp else 10.dp))
+
+                AnimationHeroCard(
+                    animationsEnabled = animationsEnabled,
+                    height = animHeight,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
-            AutoScaledText(
-                text = stringResource(R.string.app_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Start,
-                maxLines = 1,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = s.dp(4f), end = s.dp(4f), bottom = s.dp(12f)),
-            )
 
-            // Текущая дата и название смены (между заголовком и анимацией)
-            DateAndShiftCard(
-                shiftInfo = shiftInfo,
-                compact = false,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(s.dp(10f)))
-
-            // Верхняя анимация: полувагоны и грузовые машины во встречных полосах (вид сверху)
-            AnimationHeroCard(
-                animationsEnabled = animationsEnabled,
-                height = s.dp(156f),
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(s.dp(12f)))
-
-            // Основной блок кнопок — строго по левому и правому краям карточек
+            // Основной блок кнопок — крупнее, без скролла, строго по краям карточек
             ButtonsStack(
-                buttonMinHeight = s.dp(46f),
-                spacing = s.dp(8f),
+                buttonHeight = buttonHeight,
+                spacing = spacing,
                 onNavigate = onNavigate,
                 onArchiveCurrentShift = onArchiveCurrentShift,
                 onShare = onShare,
                 modifier = Modifier.fillMaxWidth(),
             )
-
-            Spacer(modifier = Modifier.height(s.dp(6f)))
         }
     }
 }
@@ -254,9 +268,8 @@ private fun LandscapeOrTabletLayout(
     val horizontalPad = if (isExpandedTablet) s.dp(28f) else s.dp(18f)
     val verticalPad = if (isCompactHeight) s.dp(10f) else s.dp(18f)
     val paneGap = if (isExpandedTablet) s.dp(28f) else s.dp(18f)
-    val buttonHeight = if (isCompactHeight) s.dp(40f) else s.dp(48f)
-    val buttonSpacing = if (isCompactHeight) s.dp(6f) else s.dp(9f)
-    val animationHeight = if (isCompactHeight) s.dp(140f) else s.dp(196f)
+    val buttonSpacing = if (isCompactHeight) 5.dp else 8.dp
+    val animationHeight = if (isCompactHeight) s.dp(136f) else s.dp(196f)
 
     val updateState by UpdateController.state.collectAsState()
     val checking = updateState is UpdateState.Checking
@@ -332,28 +345,24 @@ private fun LandscapeOrTabletLayout(
             )
         }
 
-        // Правая панель: кнопки всегда справа (режим для правши включён постоянно)
-        Box(
+        // Правая панель: кнопки всегда справа, динамический расчёт высоты без скролла
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(0.54f)
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center,
         ) {
-            Column(
+            val btnH = ((maxHeight - buttonSpacing * 6 - 4.dp) / 7f).coerceIn(36.dp, 62.dp)
+            ButtonsStack(
+                buttonHeight = btnH,
+                spacing = buttonSpacing,
+                onNavigate = onNavigate,
+                onArchiveCurrentShift = onArchiveCurrentShift,
+                onShare = onShare,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 480.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                ButtonsStack(
-                    buttonMinHeight = buttonHeight,
-                    spacing = buttonSpacing,
-                    onNavigate = onNavigate,
-                    onArchiveCurrentShift = onArchiveCurrentShift,
-                    onShare = onShare,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+                    .widthIn(max = 500.dp),
+            )
         }
     }
 }
@@ -437,7 +446,7 @@ private fun AnimationHeroCard(
 
 @Composable
 private fun ButtonsStack(
-    buttonMinHeight: Dp,
+    buttonHeight: Dp,
     spacing: Dp,
     onNavigate: (AppScreen) -> Unit,
     onArchiveCurrentShift: () -> Unit,
@@ -458,7 +467,8 @@ private fun ButtonsStack(
                     SectionActionButton(
                         text = "СМОТРЕТЬ АРХИВ",
                         iconRes = R.drawable.ic_archive,
-                        minHeight = buttonMinHeight,
+                        height = buttonHeight,
+                        compact = true,
                         onClick = {
                             haptics.tap()
                             onNavigate(AppScreen.Archive)
@@ -468,7 +478,8 @@ private fun ButtonsStack(
                     SectionActionButton(
                         text = "ДОБАВИТЬ В АРХИВ",
                         iconRes = R.drawable.ic_add,
-                        minHeight = buttonMinHeight,
+                        height = buttonHeight,
+                        compact = true,
                         onClick = {
                             haptics.confirm()
                             onArchiveCurrentShift()
@@ -480,7 +491,8 @@ private fun ButtonsStack(
                 SectionActionButton(
                     text = stringResource(section.titleRes),
                     iconRes = section.iconRes,
-                    minHeight = buttonMinHeight,
+                    height = buttonHeight,
+                    compact = false,
                     onClick = {
                         haptics.tap()
                         onNavigate(section.screen)
@@ -490,8 +502,6 @@ private fun ButtonsStack(
             }
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(spacing),
@@ -499,7 +509,7 @@ private fun ButtonsStack(
             SecondaryActionButton(
                 text = stringResource(R.string.btn_settings),
                 iconRes = R.drawable.ic_settings,
-                minHeight = buttonMinHeight,
+                height = buttonHeight,
                 onClick = {
                     haptics.tap()
                     onNavigate(AppScreen.Settings)
@@ -509,7 +519,7 @@ private fun ButtonsStack(
             SecondaryActionButton(
                 text = stringResource(R.string.btn_share),
                 iconRes = R.drawable.ic_share,
-                minHeight = buttonMinHeight,
+                height = buttonHeight,
                 onClick = {
                     haptics.tap()
                     onShare()
@@ -524,33 +534,53 @@ private fun ButtonsStack(
 private fun SectionActionButton(
     text: String,
     @DrawableRes iconRes: Int,
-    minHeight: Dp,
+    height: Dp,
+    compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val s = LocalUiScale.current
+    val upperText = text.uppercase(RU_LOCALE)
+    val iconSize = if (compact) s.dp(19f) else s.dp(23f)
+    val sidePad = if (compact) s.dp(11f) else s.dp(16f)
+    val textInset = if (compact) s.dp(23f) else s.dp(32f)
+    val baseFont = MaterialTheme.typography.labelLarge
+    val fontStyle = if (compact) {
+        baseFont.copy(fontSize = (baseFont.fontSize.value * 0.96f).sp, fontWeight = FontWeight.SemiBold)
+    } else {
+        baseFont.copy(fontSize = (baseFont.fontSize.value * 1.07f).sp, fontWeight = FontWeight.SemiBold)
+    }
+
     FilledTonalButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = minHeight),
+        modifier = modifier.height(height),
         shape = RoundedCornerShape(s.dp(20f)),
-        contentPadding = PaddingValues(horizontal = s.dp(14f), vertical = s.dp(7f)),
+        contentPadding = PaddingValues(horizontal = sidePad, vertical = 2.dp),
         colors = ButtonDefaults.filledTonalButtonColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            modifier = Modifier.size(s.dp(19f)),
-        )
-        Spacer(modifier = Modifier.width(s.dp(10f)))
-        AutoScaledText(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(iconSize),
+            )
+            AutoScaledText(
+                text = upperText,
+                style = fontStyle,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                minFontSize = 6.0.sp,
+                maxSteps = 16,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = textInset),
+            )
+        }
     }
 }
 
@@ -558,28 +588,39 @@ private fun SectionActionButton(
 private fun SecondaryActionButton(
     text: String,
     @DrawableRes iconRes: Int,
-    minHeight: Dp,
+    height: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val s = LocalUiScale.current
+    val upperText = text.uppercase(RU_LOCALE)
+    val baseFont = MaterialTheme.typography.labelLarge
+    val fontStyle = baseFont.copy(fontWeight = FontWeight.SemiBold)
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = minHeight),
+        modifier = modifier.height(height),
         shape = RoundedCornerShape(s.dp(20f)),
-        contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = s.dp(9f)),
+        contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = 2.dp),
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            modifier = Modifier.size(s.dp(18f)),
-        )
-        Spacer(modifier = Modifier.width(s.dp(7f)))
-        AutoScaledText(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .size(s.dp(20f)),
+            )
+            AutoScaledText(
+                text = upperText,
+                style = fontStyle,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                minFontSize = 6.0.sp,
+                maxSteps = 16,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = s.dp(24f)),
+            )
+        }
     }
 }

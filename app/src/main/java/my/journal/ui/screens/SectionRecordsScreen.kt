@@ -234,19 +234,25 @@ fun SectionRecordsScreen(
                                     shape = RoundedCornerShape(s.dp(16f)),
                                     contentPadding = PaddingValues(horizontal = s.dp(10f), vertical = s.dp(6f)),
                                 ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_calculate),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(s.dp(18f)),
-                                    )
-                                    Spacer(modifier = Modifier.width(s.dp(6f)))
-                                    AutoScaledText(
-                                        text = "РАССЧИТАТЬ",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        textAlign = TextAlign.Center,
-                                    )
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_calculate),
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .align(Alignment.CenterStart)
+                                                .size(s.dp(19f)),
+                                        )
+                                        AutoScaledText(
+                                            text = "РАССЧИТАТЬ",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .padding(horizontal = s.dp(22f)),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -266,18 +272,24 @@ fun SectionRecordsScreen(
                             shape = RoundedCornerShape(s.dp(16f)),
                             contentPadding = PaddingValues(horizontal = s.dp(10f), vertical = s.dp(8f)),
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_delete),
-                                contentDescription = null,
-                                modifier = Modifier.size(s.dp(18f)),
-                            )
-                            Spacer(modifier = Modifier.width(s.dp(6f)))
-                            AutoScaledText(
-                                text = stringResource(R.string.btn_clear_all),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                textAlign = TextAlign.Center,
-                            )
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_delete),
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .size(s.dp(19f)),
+                                )
+                                AutoScaledText(
+                                    text = stringResource(R.string.btn_clear_all).uppercase(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(horizontal = s.dp(22f)),
+                                )
+                            }
                         }
                         Button(
                             onClick = {
@@ -290,18 +302,24 @@ fun SectionRecordsScreen(
                             shape = RoundedCornerShape(s.dp(16f)),
                             contentPadding = PaddingValues(horizontal = s.dp(10f), vertical = s.dp(8f)),
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_add),
-                                contentDescription = null,
-                                modifier = Modifier.size(s.dp(19f)),
-                            )
-                            Spacer(modifier = Modifier.width(s.dp(6f)))
-                            AutoScaledText(
-                                text = stringResource(R.string.btn_add_record),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                textAlign = TextAlign.Center,
-                            )
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_add),
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterStart)
+                                        .size(s.dp(20f)),
+                                )
+                                AutoScaledText(
+                                    text = stringResource(R.string.btn_add_record).uppercase(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .padding(horizontal = s.dp(22f)),
+                                )
+                            }
                         }
                         }
                     }

@@ -1,6 +1,6 @@
 # Журнал
 
-Приложение для учёта сырья и отгрузки готовой продукции для Android 12+ (API 31+). Интерфейс приложения построен на актуальной дизайн-системе Google — Material Design 3 (M3, также известной как Material You)
+Приложение для учёта сырья и отгрузки готовой продукции в мобильном телефоне на базе Android 12+ (API 31+). Интерфейс приложения построен на актуальной дизайн-системе Google — Material Design 3 (M3, также известной как Material You)
 
 <a href="https://github.com/gomelbelarus/Journal/releases/latest">
   <picture>

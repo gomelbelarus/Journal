@@ -1,10 +1,13 @@
 # Журнал
 
-Учёт сырья и отгрузки готовой продукции.
+Учёт сырья и отгрузки готовой продукции для Android 12+ (API 31+).
 
-**Требования:** Android 12 или новее (API 31+).
-
-[Скачать актуальный публичный релиз](https://github.com/gomelbelarus/Journal/releases/latest)
+<a href="https://github.com/gomelbelarus/Journal/releases/latest">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="media/download-button-dark.svg">
+    <img src="media/download-button-light.svg" alt="СКАЧАТЬ ПРИЛОЖЕНИЕ" width="700">
+  </picture>
+</a>
 
 ## Внешний вид
 

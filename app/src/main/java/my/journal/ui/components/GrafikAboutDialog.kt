@@ -1,6 +1,7 @@
 package my.journal.ui.components
 
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -24,7 +25,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
@@ -37,11 +42,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import my.journal.BuildConfig
 import my.journal.R
+import kotlinx.coroutines.delay
 import my.journal.ui.theme.LocalUiScale
 
 /**
  * Окно «РАЗРАБОТЧИК» (по оформлению Grafik, без кнопки «ПОДДЕРЖАТЬ ПРОЕКТ»):
- * - заголовок «О ПРИЛОЖЕНИИ»
+ * - заголовок «РАЗРАБОТЧИК»
+ * - подпись мелким шрифтом про авто-проверку обновлений (печатается и плавно появляется)
  * - анимированная аватарка (dev_avatar_body.webp + вращающееся кольцо dev_avatar_ring.webp)
  * - «Alexey L», «РАЗРАБОТЧИК»
  * - «Журнал · <версия>»
@@ -53,6 +60,18 @@ fun GrafikAboutDialog(
 ) {
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
+
+    // подпись сверху проявляется плавно и печатается
+    var captionVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(220)
+        captionVisible = true
+    }
+    val captionAlpha by animateFloatAsState(
+        targetValue = if (captionVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 700),
+        label = "about_caption_alpha",
+    )
 
     val infiniteTransition = rememberInfiniteTransition(label = "about_anim")
     val ringRotation by infiniteTransition.animateFloat(
@@ -90,7 +109,22 @@ fun GrafikAboutDialog(
                     maxLines = 1,
                 )
 
-                Spacer(modifier = Modifier.height(s.dp(20f)))
+                Spacer(modifier = Modifier.height(s.dp(10f)))
+
+                // Подпись сверху: медленно печатается и плавно проявляется
+                TypingText(
+                    text = "проверка обновлений происходит в автоматическом режиме " +
+                        "при каждом запуске приложения и сопровождается анимацией",
+                    style = MaterialTheme.typography.bodySmall.copy(textAlign = TextAlign.Center),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    charsPerSecond = 24,
+                    startDelayMs = 260,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { alpha = captionAlpha },
+                )
+
+                Spacer(modifier = Modifier.height(s.dp(16f)))
 
                 // Анимированная аватарка разработчика (из Grafik)
                 Box(

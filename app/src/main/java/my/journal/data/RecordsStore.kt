@@ -161,6 +161,7 @@ class RecordsStore(context: Context) {
                 "packing_sites" to "ФАСОВКА НА ПЛОЩАДКИ",
                 "potash_warehouse" to "СКЛАД ХЛОРИСТОГО КАЛИЯ",
                 "other_transfers" to "ПРОЧИЕ ПЕРЕМЕЩЕНИЯ",
+                "tare" to "ТАРА",
             )
             grouped.entries.forEachIndexed { idx, (key, list) ->
                 if (idx > 0) append("\n\n")

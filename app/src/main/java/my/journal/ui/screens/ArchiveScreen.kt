@@ -73,6 +73,7 @@ import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
 import my.journal.model.PotashDisplay
+import my.journal.model.TareFields
 import my.journal.model.ShiftSchedule
 import my.journal.model.sectionTitleForKey
 import my.journal.report.ShiftReportGenerator
@@ -531,8 +532,16 @@ fun ArchiveScreen(
                                                     val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
                                                         rec.title.trim().startsWith("РАСЧЁТ") &&
                                                         rec.note.isNotBlank()
-                                                    val shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
-                                                    val shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
+                                                    val shownTitle: String
+                                                    val shownNote: String
+                                                    if (rec.sectionKey == "tare") {
+                                                        val (t, n) = TareFields.displayTexts(rec.title, rec.note)
+                                                        shownTitle = t
+                                                        shownNote = n
+                                                    } else {
+                                                        shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
+                                                        shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
+                                                    }
                                                     Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()

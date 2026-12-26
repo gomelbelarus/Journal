@@ -11,6 +11,7 @@ sealed interface AppScreen {
     data object PackingSites : AppScreen
     data object PotashWarehouse : AppScreen
     data object OtherTransfers : AppScreen
+    data object Tare : AppScreen
     data object Archive : AppScreen
     data object Settings : AppScreen
 }
@@ -29,8 +30,8 @@ data class SectionMeta(
  * 2. Отгрузка по РБ
  * 3. Фасовка на площадки (под «Отгрузка по РБ»)
  * 4. Склад хлористого калия
- * 5. Прочие перемещения
- * 6. Архив журналов (под «Прочие перемещения»)
+ * 5. Прочие перемещения и Тара (в одной строке)
+ * 6. Архив журналов (под ними)
  */
 val MainSections: List<SectionMeta> = listOf(
     SectionMeta(
@@ -67,6 +68,13 @@ val MainSections: List<SectionMeta> = listOf(
         titleRes = R.string.btn_other_transfers,
         iconRes = R.drawable.ic_transfer,
         hintText = "Например: перемещение между площадками",
+    ),
+    SectionMeta(
+        screen = AppScreen.Tare,
+        key = "tare",
+        titleRes = R.string.btn_tare,
+        iconRes = R.drawable.ic_tare,
+        hintText = "Биг-бэги и мешки: объём, маркировка и остатки в штуках",
     ),
     SectionMeta(
         screen = AppScreen.Archive,

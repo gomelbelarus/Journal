@@ -95,11 +95,13 @@ import my.journal.ui.theme.LocalUiScale
 import my.journal.ui.components.PackingRecordDialog
 import my.journal.ui.components.parseExportRecord
 import my.journal.model.PotashDisplay
+import my.journal.model.TareFields
 import my.journal.ui.components.OtherTransferDialog
 import my.journal.ui.components.isStructuredOtherTransfer
 import my.journal.ui.components.PotashCalcFields
 import my.journal.ui.components.PotashCalculatorDialog
 import my.journal.ui.components.PotashRecordDialog
+import my.journal.ui.components.TareRecordDialog
 import my.journal.ui.components.isPotashCalcCard
 import my.journal.ui.components.parsePackingRecord
 import my.journal.ui.components.parsePotashCalcCard
@@ -486,6 +488,19 @@ fun SectionRecordsScreen(
                     showAddDialog = false
                 },
             )
+        } else if (meta.screen == AppScreen.Tare) {
+            TareRecordDialog(
+                onDismiss = {
+                    haptics.tap()
+                    showAddDialog = false
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.add(meta.key, title, note)
+                    nowMs = System.currentTimeMillis()
+                    showAddDialog = false
+                },
+            )
         } else if (meta.screen == AppScreen.OtherTransfers) {
             OtherTransferDialog(
                 onDismiss = {
@@ -584,6 +599,21 @@ fun SectionRecordsScreen(
         } else if (meta.screen == AppScreen.PotashWarehouse) {
             PotashRecordDialog(
                 initial = parsePotashRecord(recordToEdit.title, recordToEdit.note),
+                isEdit = true,
+                onDismiss = {
+                    haptics.tap()
+                    editingRecord = null
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.update(recordToEdit.id, title, note)
+                    nowMs = System.currentTimeMillis()
+                    editingRecord = null
+                },
+            )
+        } else if (meta.screen == AppScreen.Tare) {
+            TareRecordDialog(
+                initial = TareFields.parse(recordToEdit.title, recordToEdit.note),
                 isEdit = true,
                 onDismiss = {
                     haptics.tap()

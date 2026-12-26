@@ -11,6 +11,7 @@
     <string name="btn_packing_sites">ФАСОВКА НА ПЛОЩАДКИ</string>
     <string name="btn_potash_warehouse">СКЛАД ХЛОРИСТОГО КАЛИЯ</string>
     <string name="btn_other_transfers">ПРОЧИЕ ПЕРЕМЕЩЕНИЯ</string>
+    <string name="btn_tare">ТАРА</string>
     <string name="btn_archive">АРХИВ ЖУРНАЛОВ</string>
     <string name="btn_settings">НАСТРОЙКИ</string>
     <string name="btn_share">ПОДЕЛИТЬСЯ</string>

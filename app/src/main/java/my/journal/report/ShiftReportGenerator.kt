@@ -20,6 +20,7 @@ import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
 import my.journal.model.PotashDisplay
+import my.journal.model.TareFields
 import my.journal.model.ShiftInfo
 import my.journal.model.ShiftSchedule
 import my.journal.ui.components.isPotashCalcCard
@@ -48,12 +49,13 @@ object ShiftReportGenerator {
     private const val MARGIN_X = 68f
     private const val HEADER_TOP = 64f
     private const val FOOTER_HEIGHT = 156f
-    private const val QR_SIZE = 132
+    private const val QR_SIZE = 112
     private const val APP_URL = "https://github.com/gomelbelarus/Journal"
 
     internal val REPORT_SECTIONS = listOf(
         "export" to "ОТГРУЗКА НА ЭКСПОРТ",
         "local_rb" to "ОТГРУЗКА ПО РБ",
+        "tare" to "ТАРА",
         "packing_sites" to "ФАСОВКА НА ПЛОЩАДКИ",
         "potash_warehouse" to "СКЛАД ХЛОРИСТОГО КАЛИЯ",
         "other_transfers" to "ПРОЧИЕ ПЕРЕМЕЩЕНИЯ",
@@ -88,6 +90,7 @@ object ShiftReportGenerator {
         "packing_sites" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_packing),
         "potash_warehouse" to SectionStyle(RUST_BG, WHITE_FG, R.drawable.ic_warehouse),
         "other_transfers" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_transfer),
+        "tare" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_tare),
     )
 
     private fun sectionStyleFor(key: String): SectionStyle =
@@ -308,8 +311,16 @@ object ShiftReportGenerator {
                     val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
                         rec.title.trim().startsWith("РАСЧЁТ") &&
                         rec.note.isNotBlank()
-                    val shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
-                    val shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
+                    val shownTitle: String
+                    val shownNote: String
+                    if (rec.sectionKey == "tare") {
+                        val (t, n) = TareFields.displayTexts(rec.title, rec.note)
+                        shownTitle = t
+                        shownNote = n
+                    } else {
+                        shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
+                        shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
+                    }
                     var boxH = innerPadY * 2f
                     if (hideCalcTitle) {
                         val nl = makeLayout(shownNote, rowTitlePaint, textW)
@@ -402,8 +413,16 @@ object ShiftReportGenerator {
                     val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
                         rec.title.trim().startsWith("РАСЧЁТ") &&
                         rec.note.isNotBlank()
-                    val shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
-                    val shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
+                    val shownTitle: String
+                    val shownNote: String
+                    if (rec.sectionKey == "tare") {
+                        val (t, n) = TareFields.displayTexts(rec.title, rec.note)
+                        shownTitle = t
+                        shownNote = n
+                    } else {
+                        shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
+                        shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
+                    }
                     val tl = if (hideCalcTitle) null else makeLayout(shownTitle, rowTitlePaint, textW)
                     val nl = if (shownNote.isNotBlank()) {
                         makeLayout(shownNote, if (hideCalcTitle) rowTitlePaint else rowNotePaint, textW)

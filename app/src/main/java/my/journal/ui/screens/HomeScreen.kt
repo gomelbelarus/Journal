@@ -478,7 +478,37 @@ private fun ButtonsStack(
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         MainSections.forEach { section ->
-            if (section.screen == AppScreen.Archive) {
+            if (section.screen == AppScreen.Tare) {
+                // «ТАРА» уже отрисована в одной строке с «ПРОЧИЕ ПЕРЕМЕЩЕНИЯ»
+            } else if (section.screen == AppScreen.OtherTransfers) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    SectionActionButton(
+                        text = stringResource(R.string.btn_other_transfers),
+                        iconRes = R.drawable.ic_transfer,
+                        height = buttonHeight,
+                        compact = true,
+                        onClick = {
+                            haptics.tap()
+                            onNavigate(AppScreen.OtherTransfers)
+                        },
+                        modifier = Modifier.weight(1.55f),
+                    )
+                    SectionActionButton(
+                        text = stringResource(R.string.btn_tare),
+                        iconRes = R.drawable.ic_tare,
+                        height = buttonHeight,
+                        compact = true,
+                        onClick = {
+                            haptics.tap()
+                            onNavigate(AppScreen.Tare)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else if (section.screen == AppScreen.Archive) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing),

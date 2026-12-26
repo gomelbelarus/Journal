@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Big-bag / sack icon: мешок с завязками сверху -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M9,7.2 V4.6 M15,7.2 V4.6 M9,4.6 H15"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.7" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M6.6,7.2 H17.4 L18.6,17.4 C18.8,19.3 17.4,20.8 15.4,20.8 H8.6 C6.6,20.8 5.2,19.3 5.4,17.4 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M7.2,13.4 H16.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
+</vector>

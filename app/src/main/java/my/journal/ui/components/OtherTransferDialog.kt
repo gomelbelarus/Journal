@@ -143,6 +143,13 @@ private fun parseOtherTransfer(title: String, note: String): ParsedOtherTransfer
 }
 
 /**
+ * true, если запись создана структурированным диалогом («МЕЖДУ ПОДРАЗДЕЛЕНИЯМИ» / «ПЕРЕТАРКА»).
+ * false — свободная текстовая запись (кнопка «ТЕКСТОВАЯ ЗАПИСЬ»).
+ */
+fun isStructuredOtherTransfer(title: String, note: String): Boolean =
+    parseOtherTransfer(title, note).type != null
+
+/**
  * Окно добавления / редактирования записи раздела «ПРОЧИЕ ПЕРЕМЕЩЕНИЯ»:
  *  - «МЕЖДУ ПОДРАЗДЕЛЕНИЯМИ»: откуда, куда, тара, цвет, количество т;
  *  - «ПЕРЕТАРКА»: марка, старая тара, новая тара, цвет, площадка.

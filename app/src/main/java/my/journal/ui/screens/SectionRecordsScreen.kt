@@ -95,6 +95,7 @@ import my.journal.ui.theme.LocalUiScale
 import my.journal.ui.components.PackingRecordDialog
 import my.journal.ui.components.parseExportRecord
 import my.journal.ui.components.OtherTransferDialog
+import my.journal.ui.components.isStructuredOtherTransfer
 import my.journal.ui.components.PotashCalcFields
 import my.journal.ui.components.PotashCalculatorDialog
 import my.journal.ui.components.PotashRecordDialog
@@ -132,6 +133,7 @@ fun SectionRecordsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showAddDialog by remember { mutableStateOf(false) }
+    var showTextDialog by remember { mutableStateOf(false) }
     var editingRecord by remember { mutableStateOf<JournalRecord?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
     var showPotashCalcDialog by remember { mutableStateOf(false) }
@@ -253,6 +255,39 @@ fun SectionRecordsScreen(
                                                 .padding(horizontal = s.dp(22f)),
                                         )
                                     }
+                                }
+                            }
+                        }
+                        if (meta.screen == AppScreen.OtherTransfers) {
+                            FilledTonalButton(
+                                onClick = {
+                                    haptics.tap()
+                                    showTextDialog = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = s.dp(46f)),
+                                shape = RoundedCornerShape(s.dp(16f)),
+                                contentPadding = PaddingValues(horizontal = s.dp(10f), vertical = s.dp(6f)),
+                            ) {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_text),
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .align(Alignment.CenterStart)
+                                            .size(s.dp(19f)),
+                                    )
+                                    AutoScaledText(
+                                        text = stringResource(R.string.btn_text_record).uppercase(),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .align(Alignment.Center)
+                                            .padding(horizontal = s.dp(22f)),
+                                    )
                                 }
                             }
                         }
@@ -478,6 +513,24 @@ fun SectionRecordsScreen(
         }
     }
 
+    if (showTextDialog && meta.screen == AppScreen.OtherTransfers) {
+        AddRecordDialog(
+            hintText = "Например: ремонт пути, простой вагонов, замечание по смене",
+            dialogTitle = "ТЕКСТОВАЯ ЗАПИСЬ",
+            titleLabel = "Текст записи",
+            onDismiss = {
+                haptics.tap()
+                showTextDialog = false
+            },
+            onConfirm = { title, note ->
+                haptics.confirm()
+                store.add(meta.key, title, note)
+                nowMs = System.currentTimeMillis()
+                showTextDialog = false
+            },
+        )
+    }
+
     val recordToEdit = editingRecord
     if (recordToEdit != null) {
         if (meta.screen == AppScreen.Export || meta.screen == AppScreen.LocalRb) {
@@ -540,8 +593,30 @@ fun SectionRecordsScreen(
                     editingRecord = null
                 },
             )
-        } else if (meta.screen == AppScreen.OtherTransfers) {
+        } else if (
+            meta.screen == AppScreen.OtherTransfers &&
+            isStructuredOtherTransfer(recordToEdit.title, recordToEdit.note)
+        ) {
             OtherTransferDialog(
+                initialTitle = recordToEdit.title,
+                initialNote = recordToEdit.note,
+                isEdit = true,
+                onDismiss = {
+                    haptics.tap()
+                    editingRecord = null
+                },
+                onConfirm = { title, note ->
+                    haptics.confirm()
+                    store.update(recordToEdit.id, title, note)
+                    nowMs = System.currentTimeMillis()
+                    editingRecord = null
+                },
+            )
+        } else if (meta.screen == AppScreen.OtherTransfers) {
+            AddRecordDialog(
+                hintText = "Например: ремонт пути, простой вагонов, замечание по смене",
+                dialogTitle = "ТЕКСТОВАЯ ЗАПИСЬ",
+                titleLabel = "Текст записи",
                 initialTitle = recordToEdit.title,
                 initialNote = recordToEdit.note,
                 isEdit = true,
@@ -820,6 +895,8 @@ private fun AddRecordDialog(
     initialTitle: String = "",
     initialNote: String = "",
     isEdit: Boolean = false,
+    dialogTitle: String? = null,
+    titleLabel: String = "Описание записи",
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var note by remember { mutableStateOf(initialNote) }
@@ -859,7 +936,7 @@ private fun AddRecordDialog(
                 }
 
                 Text(
-                    text = if (isEdit) "РЕДАКТИРОВАТЬ ЗАПИСЬ" else "НОВАЯ ЗАПИСЬ",
+                    text = dialogTitle ?: if (isEdit) "РЕДАКТИРОВАТЬ ЗАПИСЬ" else "НОВАЯ ЗАПИСЬ",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -869,7 +946,7 @@ private fun AddRecordDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Описание записи") },
+                    label = { Text(titleLabel) },
                     placeholder = { Text(hintText) },
                     singleLine = false,
                     maxLines = 2,

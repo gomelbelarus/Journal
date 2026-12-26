@@ -625,9 +625,9 @@ private fun ExportCreationDemo(modifier: Modifier = Modifier) {
                             )
                             MiniFieldBox(
                                 label = "трансп.",
-                                value = "полувагон",
+                                value = "полувагон ВИП",
                                 fill = fTrans,
-                                modifier = Modifier.weight(1.15f),
+                                modifier = Modifier.weight(1.55f),
                             )
                             MiniFieldBox(
                                 label = "ед.",

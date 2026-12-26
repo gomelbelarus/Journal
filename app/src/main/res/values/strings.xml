@@ -18,6 +18,7 @@
     <!-- Кнопки разделов -->
     <string name="btn_add_record">ДОБАВИТЬ ЗАПИСЬ</string>
     <string name="btn_clear_all">ОЧИСТИТЬ ВСЁ</string>
+    <string name="btn_text_record">ТЕКСТОВАЯ ЗАПИСЬ</string>
 
     <!-- Поделиться -->
     <string name="share_chooser_title">Поделиться приложением «Журнал»</string>

@@ -55,7 +55,8 @@ object ExportOptions {
     )
 
     val transports: List<String> = listOf(
-        "полувагон",
+        "полувагон ВИП",
+        "полувагон СОБ",
         "крытый",
         "хоппер",
         "автотранспорт",

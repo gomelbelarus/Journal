@@ -54,8 +54,15 @@ import my.journal.model.ExportOptions
 import my.journal.ui.theme.LocalUiScale
 
 internal val RU_LOCALE = Locale("ru", "RU")
-private const val GONDOLA_TRANSPORT = "полувагон"
+private const val GONDOLA_PREFIX = "полувагон"
 private const val GONDOLA_TONNES_PER_UNIT = 69
+
+/**
+ * Оба вида полувагонов — «полувагон ВИП» и «полувагон СОБ» — считаются
+ * по 69 т на единицу (авторасчёт тоннажа в диалоге).
+ */
+internal fun isGondolaTransport(transport: String?): Boolean =
+    transport != null && transport.trim().startsWith(GONDOLA_PREFIX, ignoreCase = true)
 
 data class ExportRecordFields(
     val product: String? = null,
@@ -77,12 +84,21 @@ private fun declineTransport(transport: String, count: Int): String {
     val mod10 = count % 10
     val isOne = mod10 == 1 && mod100 != 11
     val isFew = mod10 in 2..4 && mod100 !in 12..14
-    return when (transport) {
-        "полувагон" -> when {
+    if (isGondolaTransport(transport)) {
+        val word = when {
             isOne -> "полувагон"
             isFew -> "полувагона"
             else -> "полувагонов"
         }
+        val trimmed = transport.trim()
+        val suffix = if (trimmed.length > GONDOLA_PREFIX.length) {
+            trimmed.substring(GONDOLA_PREFIX.length).trim()
+        } else {
+            ""
+        }
+        return if (suffix.isEmpty()) word else "$word $suffix"
+    }
+    return when (transport) {
         "крытый" -> if (isOne) "крытый" else "крытых"
         "хоппер" -> when {
             isOne -> "хоппер"
@@ -116,8 +132,23 @@ internal fun declineTonnes(qtyRaw: String): String {
 /** Сопоставляет склонённую форму транспорта с базовым значением из ExportOptions.transports. */
 private fun matchBaseTransport(raw: String): String? {
     val lower = raw.trim().lowercase(RU_LOCALE)
+    if (lower.startsWith(GONDOLA_PREFIX)) {
+        // Точное совпадение с «полувагон ВИП» / «полувагон СОБ» приоритетнее
+        ExportOptions.transports
+            .firstOrNull { it.equals(lower, ignoreCase = true) }
+            ?.let { return it }
+        // Любое склонение с маркером: «2 полувагона СОБ», «5 полувагонов ВИП»
+        ExportOptions.transports
+            .filter { it.lowercase(RU_LOCALE).startsWith(GONDOLA_PREFIX) }
+            .firstOrNull { option ->
+                val marker = option.lowercase(RU_LOCALE).removePrefix(GONDOLA_PREFIX).trim()
+                marker.isNotEmpty() && lower.contains(marker)
+            }
+            ?.let { return it }
+        // Записи старых версий без маркера («1 полувагон», «2 полувагона») — «полувагон ВИП»
+        return ExportOptions.transports.firstOrNull { it.lowercase(RU_LOCALE).startsWith(GONDOLA_PREFIX) }
+    }
     return when {
-        lower in listOf("полувагон", "полувагона", "полувагонов") -> "полувагон"
         lower in listOf("крытый", "крытых") -> "крытый"
         lower in listOf("хоппер", "хоппера", "хопперов") -> "хоппер"
         lower in listOf("автотранспорт", "автотранспорта") -> "автотранспорт"
@@ -235,7 +266,7 @@ fun ExportRecordDialog(
     val canSubmit = product != null && color != null && place != null &&
         packaging != null && transport != null && isUnitsValid && isQtyValid
 
-    val suggestedGondolaQty: Int? = if (transport == GONDOLA_TRANSPORT && isUnitsValid) {
+    val suggestedGondolaQty: Int? = if (isGondolaTransport(transport) && isUnitsValid) {
         parsedUnits!! * GONDOLA_TONNES_PER_UNIT
     } else {
         null
@@ -243,7 +274,7 @@ fun ExportRecordDialog(
 
     fun applyGondolaSuggestion(nextTransport: String?, nextUnitsRaw: String) {
         val nextUnits = nextUnitsRaw.toIntOrNull()
-        val nextSuggested = if (nextTransport == GONDOLA_TRANSPORT && nextUnits != null && nextUnits > 0) {
+        val nextSuggested = if (isGondolaTransport(nextTransport) && nextUnits != null && nextUnits > 0) {
             (nextUnits * GONDOLA_TONNES_PER_UNIT).toString()
         } else {
             null
@@ -406,7 +437,7 @@ fun ExportRecordDialog(
                 }
 
                 // Подсказка / быстрая подстановка для полувагона (1 ед. = 69 т)
-                if (transport == GONDOLA_TRANSPORT) {
+                if (isGondolaTransport(transport)) {
                     val suggestedStr = suggestedGondolaQty?.toString()
                     if (suggestedGondolaQty != null && quantityRaw != suggestedStr) {
                         Surface(

@@ -494,7 +494,7 @@ private fun ButtonsStack(
                             haptics.tap()
                             onNavigate(AppScreen.OtherTransfers)
                         },
-                        modifier = Modifier.weight(1.55f),
+                        modifier = Modifier.weight(1f),
                     )
                     SectionActionButton(
                         text = stringResource(R.string.btn_tare),

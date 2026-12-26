@@ -60,6 +60,10 @@ data class PotashRecordFields(
     val name: String? = null,
     val operation: String? = null,
     val quantity: String = "",
+    /** Транспорт прихода: «хоппер» или «белаз» (только для операции «приход»). */
+    val incomingTransport: String? = null,
+    /** Количество, шт. (только для операции «приход»). */
+    val incomingUnits: String = "",
 )
 
 data class PotashCalcFields(
@@ -119,8 +123,14 @@ private fun ratioDenominator(ratio: String): Int {
 }
 
 /** Разбирает обычную запись движения склада хлористого калия для редактирования. */
+/** Убирает единицу измерения в конце фрагмента: «ПРИХОД ТОНН» → «ПРИХОД». */
+private val UNIT_SUFFIX_REGEX = Regex("""\s+(?:тонн(?:а|ы)?|т)$""", RegexOption.IGNORE_CASE)
+
+/** Количество штук в примечании: «5 ШТ» → «5». */
+private val UNITS_COUNT_REGEX = Regex("""^(\d+)\s*шт\.?$""", RegexOption.IGNORE_CASE)
+
 fun parsePotashRecord(title: String, note: String): PotashRecordFields {
-    val allParts = (title.split(", ") + listOf(note))
+    val allParts = (title.split(", ") + note.split(", ", " · "))
         .map { it.trim() }
         .filter { it.isNotEmpty() }
 
@@ -129,15 +139,26 @@ fun parsePotashRecord(title: String, note: String): PotashRecordFields {
     }
     val operation = allParts.firstNotNullOfOrNull { p ->
         PotashOptions.operations.firstOrNull { it.equals(p, ignoreCase = true) }
+            ?: PotashOptions.operations.firstOrNull {
+                it.equals(UNIT_SUFFIX_REGEX.replace(p, ""), ignoreCase = true)
+            }
     }
     val qty = allParts.firstNotNullOfOrNull { part ->
         QUANTITY_TONNES_REGEX.matchEntire(part)?.groupValues?.get(1)
+    }.orEmpty()
+    val transport = allParts.firstNotNullOfOrNull { p ->
+        PotashOptions.incomingTransports.firstOrNull { it.equals(p, ignoreCase = true) }
+    }
+    val units = allParts.firstNotNullOfOrNull { p ->
+        UNITS_COUNT_REGEX.matchEntire(p)?.groupValues?.get(1)
     }.orEmpty()
 
     return PotashRecordFields(
         name = name,
         operation = operation,
         quantity = qty,
+        incomingTransport = transport,
+        incomingUnits = units,
     )
 }
 
@@ -228,10 +249,26 @@ fun PotashRecordDialog(
     var name by remember { mutableStateOf(initial?.name) }
     var operation by remember { mutableStateOf(initial?.operation) }
     var quantityRaw by remember { mutableStateOf(initial?.quantity.orEmpty()) }
+    var incomingTransport by remember { mutableStateOf(initial?.incomingTransport) }
+    var incomingUnitsRaw by remember { mutableStateOf(initial?.incomingUnits.orEmpty()) }
 
+    val isIncoming = operation == PotashOptions.OP_INCOMING
     val parsedQty = quantityRaw.replace(',', '.').toDoubleOrNull()
     val isQtyValid = parsedQty != null && parsedQty > 0.0
-    val canSubmit = name != null && operation != null && isQtyValid
+    val isUnitsValid = incomingUnitsRaw.toIntOrNull()?.let { it > 0 } == true
+    // Для «прихода» дополнительно обязательны транспорт и количество в штуках
+    val canSubmit = name != null && operation != null && isQtyValid &&
+        (!isIncoming || (incomingTransport != null && isUnitsValid))
+
+    fun buildNote(): String {
+        val base = operation!!.uppercase(RU_LOCALE)
+        if (!isIncoming) return base
+        return buildString {
+            append(base)
+            incomingTransport?.let { append(" · ${it.uppercase(RU_LOCALE)}") }
+            if (incomingUnitsRaw.isNotBlank()) append(" · ${incomingUnitsRaw.trim()} ШТ")
+        }
+    }
 
     fun submit() {
         if (!canSubmit) {
@@ -240,8 +277,7 @@ fun PotashRecordDialog(
         }
         val qtyDisplay = quantityRaw.trim().trimEnd(',', '.')
         val title = "${name!!}, ($qtyDisplay ${declineTonnes(qtyDisplay)})"
-        val note = operation!!.uppercase(RU_LOCALE)
-        onConfirm(title, note)
+        onConfirm(title, buildNote())
     }
 
     AnimatedDialog(
@@ -316,10 +352,43 @@ fun PotashRecordDialog(
                             if (filtered != null) quantityRaw = filtered
                         },
                         keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Done,
+                        imeAction = if (isIncoming) ImeAction.Next else ImeAction.Done,
                         onImeAction = { submit() },
                         modifier = Modifier.weight(0.78f),
                     )
+                }
+
+                // Дополнительные поля только для операции «приход»
+                AnimatedVisibility(
+                    visible = isIncoming,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        LabeledDropdownButton(
+                            label = "транспорт",
+                            selected = incomingTransport,
+                            options = PotashOptions.incomingTransports,
+                            onSelect = { incomingTransport = it },
+                            modifier = Modifier.weight(1f),
+                        )
+                        LabeledNumericField(
+                            label = "количество шт",
+                            value = incomingUnitsRaw,
+                            onValueChange = { raw ->
+                                val digits = raw.filter { it.isDigit() }.take(6)
+                                incomingUnitsRaw = digits
+                            },
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                            onImeAction = { submit() },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
 
                 Surface(
@@ -363,7 +432,7 @@ fun PotashRecordDialog(
                             }
                             if (operation != null) {
                                 AutoScaledText(
-                                    text = operation!!.uppercase(RU_LOCALE),
+                                    text = buildNote(),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Normal,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

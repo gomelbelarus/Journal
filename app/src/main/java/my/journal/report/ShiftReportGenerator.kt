@@ -13,6 +13,10 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.FileProvider
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
 import my.journal.model.PotashDisplay
@@ -43,7 +47,9 @@ object ShiftReportGenerator {
     private const val A4_MIN_HEIGHT = 1754
     private const val MARGIN_X = 68f
     private const val HEADER_TOP = 64f
-    private const val FOOTER_HEIGHT = 76f
+    private const val FOOTER_HEIGHT = 156f
+    private const val QR_SIZE = 132
+    private const val APP_URL = "https://github.com/gomelbelarus/Journal"
 
     internal val REPORT_SECTIONS = listOf(
         "export" to "ОТГРУЗКА НА ЭКСПОРТ",
@@ -54,6 +60,63 @@ object ShiftReportGenerator {
     )
 
     private val RU_LOCALE = Locale("ru", "BY")
+
+    /** Раздел отчёта: ключ (для стиля), заголовок и записи. */
+    private data class SectionBlock(
+        val key: String,
+        val title: String,
+        val records: List<JournalRecord>,
+    )
+
+    /** Оформление шапки раздела: цвет фона, цвет текста/иконки и иконка как в приложении. */
+    private data class SectionStyle(
+        val bg: Int,
+        val fg: Int,
+        val iconRes: Int,
+    )
+
+    private val GREEN_BG = Color.parseColor("#2E7D32")
+    private val BLUE_BG = Color.parseColor("#1565C0")
+    private val RUST_BG = Color.parseColor("#A9502F")
+    private val GRAY_BG = Color.parseColor("#E3E7EC")
+    private val GRAY_FG = Color.parseColor("#1F2937")
+    private val WHITE_FG = Color.parseColor("#FFFFFF")
+
+    private val SECTION_STYLES = mapOf(
+        "export" to SectionStyle(GREEN_BG, WHITE_FG, R.drawable.ic_export),
+        "local_rb" to SectionStyle(BLUE_BG, WHITE_FG, R.drawable.ic_local_rb),
+        "packing_sites" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_packing),
+        "potash_warehouse" to SectionStyle(RUST_BG, WHITE_FG, R.drawable.ic_warehouse),
+        "other_transfers" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_transfer),
+    )
+
+    private fun sectionStyleFor(key: String): SectionStyle =
+        SECTION_STYLES[key] ?: SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_archive)
+
+    /** Кэш QR-кода (генерируется один раз за запуск). */
+    private val qrCache = mutableMapOf<String, Bitmap>()
+
+    private fun qrBitmap(content: String, sizePx: Int): Bitmap? {
+        qrCache[content]?.let { return it }
+        val bmp = runCatching {
+            val hints = mapOf(
+                EncodeHintType.MARGIN to 0,
+                EncodeHintType.CHARACTER_SET to "UTF-8",
+            )
+            val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+            val out = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+            val pixels = IntArray(sizePx * sizePx)
+            for (yy in 0 until sizePx) {
+                for (xx in 0 until sizePx) {
+                    pixels[yy * sizePx + xx] = if (matrix.get(xx, yy)) Color.BLACK else Color.WHITE
+                }
+            }
+            out.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
+            out
+        }.getOrNull() ?: return null
+        qrCache[content] = bmp
+        return bmp
+    }
 
     fun shareCurrentShift(context: Context, records: List<JournalRecord>, shiftInfo: ShiftInfo) {
         val dateShort = ShiftSchedule.formatShiftDateRange(System.currentTimeMillis(), shiftInfo.isDayShift)
@@ -161,8 +224,8 @@ object ShiftReportGenerator {
         val grouped = records.groupBy { it.sectionKey }
         val isLegacySnapshot = grouped.containsKey("snapshot_raw")
 
-        val sectionBlocks: List<Pair<String, List<JournalRecord>>> = if (isLegacySnapshot) {
-            listOf("АРХИВ СМЕНЫ" to grouped["snapshot_raw"].orEmpty())
+        val sectionBlocks: List<SectionBlock> = if (isLegacySnapshot) {
+            listOf(SectionBlock("snapshot_raw", "АРХИВ СМЕНЫ", grouped["snapshot_raw"].orEmpty()))
         } else {
             REPORT_SECTIONS.mapNotNull { (key, title) ->
                 val raw = grouped[key].orEmpty()
@@ -171,7 +234,7 @@ object ShiftReportGenerator {
                 } else {
                     raw
                 }
-                if (includeEmptySections || filtered.isNotEmpty()) title to filtered else null
+                if (includeEmptySections || filtered.isNotEmpty()) SectionBlock(key, title, filtered) else null
             }
         }
 
@@ -179,7 +242,6 @@ object ShiftReportGenerator {
         val inkDark = Color.parseColor("#141920")
         val inkMuted = Color.parseColor("#546070")
         val accent = Color.parseColor("#1B4F8A")
-        val accentBg = Color.parseColor("#EDF3FA")
         val cardBg = Color.parseColor("#F7F9FC")
         val borderColor = Color.parseColor("#D5DCE4")
         val lineRuleColor = Color.parseColor("#C5CFD9")
@@ -204,12 +266,12 @@ object ShiftReportGenerator {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val rowTitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkDark
+            color = Color.BLACK
             textSize = 23f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val rowNotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = inkMuted
+            color = Color.BLACK
             textSize = 19f
         }
         val emptyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -236,7 +298,8 @@ object ShiftReportGenerator {
         val textW = (contentWidth - innerPadX * 2f).toInt()
 
         var neededHeight = HEADER_TOP + 152f
-        for ((_, list) in sectionBlocks) {
+        for (block in sectionBlocks) {
+            val list = block.records
             neededHeight += 54f
             if (list.isEmpty()) {
                 neededHeight += 52f
@@ -284,10 +347,9 @@ object ShiftReportGenerator {
         val badgeW = badgePaint.measureText(subtitleDateShift) + 40f
         val badgeLeft = (A4_WIDTH - MARGIN_X - badgeW).coerceAtLeast(MARGIN_X + 260f)
         val badgeRect = RectF(badgeLeft, y + 10f, A4_WIDTH - MARGIN_X, y + 66f)
-        fillPaint.color = accentBg
-        canvas.drawRoundRect(badgeRect, 14f, 14f, fillPaint)
-        strokePaint.color = Color.parseColor("#C2D4EA")
-        strokePaint.strokeWidth = 1.5f
+        // По требованию — без заливки: только контур
+        strokePaint.color = accent
+        strokePaint.strokeWidth = 1.6f
         canvas.drawRoundRect(badgeRect, 14f, 14f, strokePaint)
         val badgeTextW = badgePaint.measureText(subtitleDateShift)
         canvas.drawText(
@@ -308,11 +370,27 @@ object ShiftReportGenerator {
             canvas.drawText("— записей нет —", MARGIN_X + 18f, y + 30f, emptyPaint)
             y += 52f
         }
-        for ((sectionTitle, list) in sectionBlocks) {
+        val sectionIconSize = 26
+        for (block in sectionBlocks) {
+            val list = block.records
+            val style = sectionStyleFor(block.key)
             val headerRect = RectF(MARGIN_X, y, A4_WIDTH - MARGIN_X, y + 44f)
-            fillPaint.color = accentBg
+            fillPaint.color = style.bg
             canvas.drawRoundRect(headerRect, 10f, 10f, fillPaint)
-            canvas.drawText(sectionTitle, MARGIN_X + 18f, y + 30f, sectionTitlePaint)
+
+            var headerTextX = MARGIN_X + 18f
+            val icon = runCatching { context.getDrawable(style.iconRes) }.getOrNull()
+            if (icon != null) {
+                icon.setBounds(0, 0, sectionIconSize, sectionIconSize)
+                runCatching { icon.setTint(style.fg) }
+                canvas.save()
+                canvas.translate(MARGIN_X + 16f, y + (44f - sectionIconSize) / 2f)
+                icon.draw(canvas)
+                canvas.restore()
+                headerTextX = MARGIN_X + 16f + sectionIconSize + 12f
+            }
+            sectionTitlePaint.color = style.fg
+            canvas.drawText(block.title, headerTextX, y + 30f, sectionTitlePaint)
             // Счётчик записей в шапке раздела не выводим (по требованию — только название раздела)
             y += 56f
 
@@ -368,6 +446,11 @@ object ShiftReportGenerator {
         canvas.drawLine(MARGIN_X, footerY, A4_WIDTH - MARGIN_X, footerY, strokePaint)
         val genTime = SimpleDateFormat("dd.MM.yyyy HH:mm", RU_LOCALE).format(Date())
         canvas.drawText("Сформировано в приложении «Журнал» · $genTime", MARGIN_X, footerY + 38f, footerPaint)
+
+        // QR-код на страницу приложения в GitHub — открыть, прочитать и скачать
+        qrBitmap(APP_URL, QR_SIZE)?.let { qr ->
+            canvas.drawBitmap(qr, A4_WIDTH - MARGIN_X - QR_SIZE, footerY + 14f, null)
+        }
 
         // Сохранение в cacheDir/reports/
         val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }

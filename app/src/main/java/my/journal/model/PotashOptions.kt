@@ -26,6 +26,15 @@ object PotashOptions {
         OP_OUTGOING,
     )
 
+    /** Транспорт, которым приходит сырьё (только для операции «приход»). */
+    const val TRANSPORT_HOPPER = "хоппер"
+    const val TRANSPORT_BELAZ = "белаз"
+
+    val incomingTransports: List<String> = listOf(
+        TRANSPORT_HOPPER,
+        TRANSPORT_BELAZ,
+    )
+
     /** Пропорции замеса: 1 часть KCL белый к N частям KCL красный. */
     val mixRatios: List<String> = (2..10).map { "1/$it" }
 }

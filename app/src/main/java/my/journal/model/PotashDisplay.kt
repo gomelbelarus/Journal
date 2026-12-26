@@ -34,11 +34,17 @@ object PotashDisplay {
         return TITLE_UNIT.replace(title) { ")" }
     }
 
-    /** Примечание карточки для показа: для склада хлористого калия без «т» / «тонн». */
+    /**
+     * Примечание карточки для показа: для склада хлористого калия без «т» / «тонн».
+     * Единицу убираем только в первой части («ПРИХОД ТОНН · ХОППЕР · 5 ШТ» → «ПРИХОД · ХОППЕР · 5 ШТ»).
+     */
     fun displayNote(sectionKey: String?, title: String, note: String): String {
         if (sectionKey != SECTION_KEY) return note
         if (isCalcCard(sectionKey, title)) return note
-        val cleaned = NOTE_UNIT.replace(note, "")
+        val parts = note.split(" · ")
+        val head = NOTE_UNIT.replace(parts.first(), "")
+        val cleanedHead = if (head.isBlank()) parts.first() else head
+        val cleaned = (listOf(cleanedHead) + parts.drop(1)).joinToString(" · ")
         return if (cleaned.isBlank()) note else cleaned
     }
 }

@@ -15,3 +15,6 @@
     public static int i(...);
     public static boolean isLoggable(java.lang.String, int);
 }
+
+# ZXing: генерация QR-кода в PNG-отчёте
+-dontwarn com.google.zxing.**

@@ -20,10 +20,15 @@ import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
 import my.journal.model.PotashDisplay
+import my.journal.model.PotashOptions
 import my.journal.model.TareFields
 import my.journal.model.ShiftInfo
 import my.journal.model.ShiftSchedule
+import my.journal.ui.components.computePotashSummary
+import my.journal.ui.components.formatTonnes
 import my.journal.ui.components.isPotashCalcCard
+import my.journal.ui.components.isStructuredOtherTransfer
+import my.journal.ui.components.parsePotashRecord
 import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
@@ -39,8 +44,9 @@ import java.util.Locale
  *  1. Отгрузка на экспорт
  *  2. Отгрузка по РБ
  *  3. Фасовка на площадки
- *  4. Склад хлористого калия (только карточка расчёта / замеса)
- *  5. Прочие перемещения
+ *  4. Склад хлористого калия (по строке на каждое наименование)
+ *  5. Прочие перемещения (структурированные записи)
+ *  6. Примечание (свободные текстовые записи)
  */
 object ShiftReportGenerator {
 
@@ -59,15 +65,65 @@ object ShiftReportGenerator {
         "packing_sites" to "ФАСОВКА НА ПЛОЩАДКИ",
         "potash_warehouse" to "СКЛАД ХЛОРИСТОГО КАЛИЯ",
         "other_transfers" to "ПРОЧИЕ ПЕРЕМЕЩЕНИЯ",
+        "note" to "ПРИМЕЧАНИЕ",
     )
 
     private val RU_LOCALE = Locale("ru", "BY")
+
+    /**
+     * Строки карточки «СКЛАД ХЛОРИСТОГО КАЛИЯ» для PNG: по одной строке на каждое наименование,
+     * у которого есть значения. Остатки считаются отдельно по наименованию:
+     * первичный остаток + приход − расход = конечный остаток; после прихода в скобках — транспорт и штуки.
+     */
+    internal fun potashNameLines(records: List<JournalRecord>): List<String> {
+        if (records.isEmpty()) return emptyList()
+        val summary = computePotashSummary(records, whiteMix = 0.0, ratio = null)
+
+        // Штуки по транспорту — отдельно для каждого наименования
+        val pieces = mutableMapOf<String, LinkedHashMap<String, Int>>()
+        for (rec in records) {
+            if (isPotashCalcCard(rec)) continue
+            val parsed = parsePotashRecord(rec.title, rec.note)
+            val name = parsed.name ?: continue
+            if (parsed.operation != PotashOptions.OP_INCOMING) continue
+            val transport = parsed.incomingTransport ?: continue
+            val units = parsed.incomingUnits.trim().toIntOrNull() ?: continue
+            if (units <= 0) continue
+            val byTransport = pieces.getOrPut(name) { linkedMapOf() }
+            byTransport[transport] = (byTransport[transport] ?: 0) + units
+        }
+
+        val lines = summary.rows.map { row ->
+            val parts = mutableListOf<String>()
+            if (row.opening != 0.0) parts += "первичный остаток: ${formatTonnes(row.opening)} т"
+            if (row.incoming != 0.0) {
+                val unitsText = pieces[row.name]?.entries
+                    ?.joinToString(", ") { (transport, units) ->
+                        "${PotashDisplay.transportLabel(transport)} - $units шт."
+                    }
+                parts += "приход: ${formatTonnes(row.incoming)} т" +
+                    if (unitsText.isNullOrBlank()) "" else " ($unitsText)"
+            }
+            if (row.outgoing != 0.0) parts += "расход: ${formatTonnes(row.outgoing)} т"
+            parts += "конечный остаток: ${formatTonnes(row.closing)} т"
+            "${row.name} - " + parts.joinToString(", ")
+        }
+        if (lines.isNotEmpty()) return lines
+
+        // Детальных записей нет, но сохранена карточка расчёта — выводим её итоги мелким текстом
+        val calc = records.lastOrNull { isPotashCalcCard(it) }
+        if (calc != null && calc.note.isNotBlank()) {
+            return listOf(calc.note.trim().lowercase(Locale("ru", "BY")))
+        }
+        return emptyList()
+    }
 
     /** Раздел отчёта: ключ (для стиля), заголовок и записи. */
     private data class SectionBlock(
         val key: String,
         val title: String,
         val records: List<JournalRecord>,
+        val lines: List<String> = emptyList(),
     )
 
     /** Оформление шапки раздела: цвет фона, цвет текста/иконки и иконка как в приложении. */
@@ -91,6 +147,7 @@ object ShiftReportGenerator {
         "potash_warehouse" to SectionStyle(RUST_BG, WHITE_FG, R.drawable.ic_warehouse),
         "other_transfers" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_transfer),
         "tare" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_tare),
+        "note" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_text),
     )
 
     private fun sectionStyleFor(key: String): SectionStyle =
@@ -149,21 +206,43 @@ object ShiftReportGenerator {
     }
 
     /** Возвращает 5 упорядоченных разделов журнала (по калию — строго только расчёт/замес). */
-    internal fun decodeArchiveSections(entry: JournalRecord): List<Pair<String, List<JournalRecord>>> {
+    /** Раздел снимка для предпросмотра: записи либо готовые строки (склад калия). */
+    data class ArchiveSection(
+        val title: String,
+        val records: List<JournalRecord> = emptyList(),
+        val lines: List<String> = emptyList(),
+    )
+
+    internal fun decodeArchiveSections(entry: JournalRecord): List<ArchiveSection> {
         val rawRecords: List<JournalRecord> = when {
             entry.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY && entry.payloadJson.isNotBlank() -> {
                 decodePayload(entry.payloadJson)
             }
             entry.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY -> {
-                return listOf("АРХИВ СМЕНЫ" to listOf(entry))
+                return listOf(ArchiveSection(title = "АРХИВ СМЕНЫ", records = listOf(entry)))
             }
             else -> listOf(entry)
         }
         val grouped = rawRecords.groupBy { it.sectionKey }
+        val potashLines = potashNameLines(grouped["potash_warehouse"].orEmpty())
         return REPORT_SECTIONS.mapNotNull { (key, title) ->
-            val raw = grouped[key].orEmpty()
-            val filtered = if (key == "potash_warehouse") raw.filter { isPotashCalcCard(it) } else raw
-            if (filtered.isNotEmpty()) title to filtered else null
+            when (key) {
+                "potash_warehouse" ->
+                    if (potashLines.isEmpty()) null else ArchiveSection(title = title, lines = potashLines)
+                "other_transfers" -> {
+                    val list = grouped[key].orEmpty().filter { isStructuredOtherTransfer(it.title, it.note) }
+                    if (list.isEmpty()) null else ArchiveSection(title = title, records = list)
+                }
+                "note" -> {
+                    val list = grouped["other_transfers"].orEmpty()
+                        .filter { !isStructuredOtherTransfer(it.title, it.note) }
+                    if (list.isEmpty()) null else ArchiveSection(title = title, records = list)
+                }
+                else -> {
+                    val list = grouped[key].orEmpty()
+                    if (list.isEmpty()) null else ArchiveSection(title = title, records = list)
+                }
+            }
         }
     }
 
@@ -230,14 +309,33 @@ object ShiftReportGenerator {
         val sectionBlocks: List<SectionBlock> = if (isLegacySnapshot) {
             listOf(SectionBlock("snapshot_raw", "АРХИВ СМЕНЫ", grouped["snapshot_raw"].orEmpty()))
         } else {
+            val potashLines = potashNameLines(grouped["potash_warehouse"].orEmpty())
             REPORT_SECTIONS.mapNotNull { (key, title) ->
-                val raw = grouped[key].orEmpty()
-                val filtered = if (key == "potash_warehouse") {
-                    raw.filter { isPotashCalcCard(it) }
-                } else {
-                    raw
+                when (key) {
+                    // Склад калия: по строке на каждое наименование, карточки расчёта в отчёт не попадают
+                    "potash_warehouse" -> {
+                        if (includeEmptySections || potashLines.isNotEmpty()) {
+                            SectionBlock(key, title, emptyList(), potashLines)
+                        } else {
+                            null
+                        }
+                    }
+                    // Текстовая запись — отдельный раздел «ПРИМЕЧАНИЕ»
+                    "other_transfers" -> {
+                        val list = grouped[key].orEmpty()
+                            .filter { isStructuredOtherTransfer(it.title, it.note) }
+                        if (includeEmptySections || list.isNotEmpty()) SectionBlock(key, title, list) else null
+                    }
+                    "note" -> {
+                        val list = grouped["other_transfers"].orEmpty()
+                            .filter { !isStructuredOtherTransfer(it.title, it.note) }
+                        if (includeEmptySections || list.isNotEmpty()) SectionBlock(key, title, list) else null
+                    }
+                    else -> {
+                        val list = grouped[key].orEmpty()
+                        if (includeEmptySections || list.isNotEmpty()) SectionBlock(key, title, list) else null
+                    }
                 }
-                if (includeEmptySections || filtered.isNotEmpty()) SectionBlock(key, title, filtered) else null
             }
         }
 
@@ -317,11 +415,6 @@ object ShiftReportGenerator {
                 .build()
         }
 
-        // Записи склада хлористого калия без карточек расчёта — нужны для наименования и транспорта
-        val potashOthers: List<Pair<String, String>> = grouped["potash_warehouse"].orEmpty()
-            .filter { !isPotashCalcCard(it) }
-            .map { it.title to it.note }
-
         val innerPadX = 24f
         val innerPadY = 16f
         val textW = (contentWidth - innerPadX * 2f).toInt()
@@ -330,7 +423,14 @@ object ShiftReportGenerator {
         for (block in sectionBlocks) {
             val list = block.records
             neededHeight += 54f
-            if (list.isEmpty()) {
+            if (block.lines.isNotEmpty()) {
+                var boxH = innerPadY * 2f
+                block.lines.forEachIndexed { index, line ->
+                    if (index > 0) boxH += 6f
+                    boxH += makeFittedLayout(line, potashNotePaint, textW).height
+                }
+                neededHeight += boxH + 12f
+            } else if (list.isEmpty()) {
                 neededHeight += 52f
             } else {
                 for (rec in list) {
@@ -347,18 +447,8 @@ object ShiftReportGenerator {
                         shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
                         shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                     }
-                    val potashLines = if (rec.sectionKey == "potash_warehouse" && isPotashCalcCard(rec)) {
-                        PotashDisplay.calcReportLines(rec.title, rec.note, potashOthers)
-                    } else {
-                        null
-                    }
                     var boxH = innerPadY * 2f
-                    if (potashLines != null) {
-                        boxH += makeFittedLayout(potashLines.first, potashNotePaint, textW).height
-                        potashLines.second?.let {
-                            boxH += 6f + makeFittedLayout(it, potashNotePaint, textW).height
-                        }
-                    } else if (hideCalcTitle) {
+                    if (hideCalcTitle) {
                         val nl = makeLayout(shownNote, rowTitlePaint, textW)
                         boxH += nl.height
                     } else {
@@ -441,7 +531,31 @@ object ShiftReportGenerator {
             // Счётчик записей в шапке раздела не выводим (по требованию — только название раздела)
             y += 56f
 
-            if (list.isEmpty()) {
+            if (block.lines.isNotEmpty()) {
+                var boxH = innerPadY * 2f
+                val layouts = block.lines.mapIndexed { index, line ->
+                    if (index > 0) boxH += 6f
+                    val layout = makeFittedLayout(line, potashNotePaint, textW)
+                    boxH += layout.height
+                    layout
+                }
+                val rect = RectF(MARGIN_X, y, A4_WIDTH - MARGIN_X, y + boxH)
+                fillPaint.color = cardBg
+                canvas.drawRoundRect(rect, 12f, 12f, fillPaint)
+                strokePaint.color = borderColor
+                strokePaint.strokeWidth = 1.5f
+                canvas.drawRoundRect(rect, 12f, 12f, strokePaint)
+
+                canvas.save()
+                canvas.translate(MARGIN_X + innerPadX, y + innerPadY)
+                layouts.forEachIndexed { index, layout ->
+                    if (index > 0) canvas.translate(0f, 6f)
+                    layout.draw(canvas)
+                    canvas.translate(0f, layout.height.toFloat())
+                }
+                canvas.restore()
+                y += boxH + 12f
+            } else if (list.isEmpty()) {
                 canvas.drawText("— записей нет —", MARGIN_X + 18f, y + 26f, emptyPaint)
                 y += 48f
             } else {
@@ -459,24 +573,10 @@ object ShiftReportGenerator {
                         shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
                         shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                     }
-                    val potashLines = if (rec.sectionKey == "potash_warehouse" && isPotashCalcCard(rec)) {
-                        PotashDisplay.calcReportLines(rec.title, rec.note, potashOthers)
-                    } else {
-                        null
-                    }
-                    val tl = when {
-                        potashLines != null -> makeFittedLayout(potashLines.first, potashNotePaint, textW)
-                        hideCalcTitle -> null
-                        else -> makeLayout(shownTitle, rowTitlePaint, textW)
-                    }
-                    val nl = when {
-                        potashLines != null -> potashLines.second?.let {
-                            makeFittedLayout(it, potashNotePaint, textW)
-                        }
-                        shownNote.isNotBlank() ->
-                            makeLayout(shownNote, if (hideCalcTitle) rowTitlePaint else rowNotePaint, textW)
-                        else -> null
-                    }
+                    val tl = if (hideCalcTitle) null else makeLayout(shownTitle, rowTitlePaint, textW)
+                    val nl = if (shownNote.isNotBlank()) {
+                        makeLayout(shownNote, if (hideCalcTitle) rowTitlePaint else rowNotePaint, textW)
+                    } else null
                     val contentH = (tl?.height ?: 0) +
                         (if (tl != null && nl != null) 6f else 0f) +
                         (nl?.height ?: 0)

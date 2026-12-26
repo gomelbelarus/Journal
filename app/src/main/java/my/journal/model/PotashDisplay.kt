@@ -37,61 +37,12 @@ object PotashDisplay {
     }
 
     private val RU_LOCALE = Locale("ru", "RU")
-    private val UNITS_IN_NOTE = Regex("""(\d+)\s*шт\.?""", RegexOption.IGNORE_CASE)
 
     /** Подпись транспорта для отчёта: «белаз» → «БелАз», «хоппер» → «Хоппер». */
-    private fun transportLabel(raw: String): String = when (raw.trim().lowercase(RU_LOCALE)) {
+    fun transportLabel(raw: String): String = when (raw.trim().lowercase(RU_LOCALE)) {
         "белаз" -> "БелАз"
         "хоппер" -> "Хоппер"
         else -> raw.trim().replaceFirstChar { it.uppercase(RU_LOCALE) }
-    }
-
-    /**
-     * Две строки карточки склада хлористого калия для PNG-отчёта:
-     *  1) наименование калия + остатки маленькими буквами (например «KCL белый · первичный остаток: 1343,07 т, …»);
-     *  2) транспорт и количество штук (например «БелАз - 10 шт.»), если они были указаны в приходе.
-     *
-     * @param others записи раздела «склад хлористого калия» без карточек расчёта (title to note)
-     */
-    fun calcReportLines(
-        calcTitle: String,
-        calcNote: String,
-        others: List<Pair<String, String>>,
-    ): Pair<String, String?> {
-        val names = others.mapNotNull { (title, _) ->
-            PotashOptions.names.firstOrNull { name ->
-                title.trim().startsWith(name, ignoreCase = true)
-            }
-        }.distinct()
-
-        val balances = calcNote.trim().lowercase(RU_LOCALE)
-        val mixPart = calcTitle.trim()
-            .takeIf { it.startsWith("ЗАМЕС", ignoreCase = true) }
-            ?.split(" · ")
-            ?.firstOrNull()
-
-        val first = buildList {
-            if (names.isNotEmpty()) add(names.joinToString(", "))
-            mixPart?.let { add(it) }
-            if (balances.isNotBlank()) add(balances)
-        }.joinToString(" · ")
-
-        val pieces = linkedMapOf<String, Int>()
-        others.forEach { (title, note) ->
-            val op = note.split(" · ").firstOrNull()?.trim()?.lowercase(RU_LOCALE).orEmpty()
-            if (!op.startsWith("приход")) return@forEach
-            val transport = PotashOptions.incomingTransports.firstOrNull { tr ->
-                note.contains(tr, ignoreCase = true)
-            } ?: return@forEach
-            val units = UNITS_IN_NOTE.find(note)?.groupValues?.get(1)?.toIntOrNull() ?: return@forEach
-            if (units <= 0) return@forEach
-            pieces[transport] = (pieces[transport] ?: 0) + units
-        }
-        val second = pieces.entries
-            .joinToString(", ") { (transport, units) -> "${transportLabel(transport)} - $units шт." }
-            .ifBlank { null }
-
-        return first to second
     }
 
     /**

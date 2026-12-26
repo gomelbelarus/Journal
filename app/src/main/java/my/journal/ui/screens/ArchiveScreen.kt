@@ -473,7 +473,10 @@ fun ArchiveScreen(
                                         modifier = Modifier.padding(horizontal = s.dp(10f), vertical = s.dp(6f)),
                                     )
                                 }
-                                previewSections.forEach { (sectionTitle, sectionRecords) ->
+                                previewSections.forEach { section ->
+                                    val sectionTitle = section.title
+                                    val sectionRecords = section.records
+                                    val sectionLines = section.lines
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalArrangement = Arrangement.spacedBy(s.dp(5f)),
@@ -500,7 +503,7 @@ fun ArchiveScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(s.dp(6f)))
                                                 Text(
-                                                    text = sectionRecords.size.toString(),
+                                                    text = (sectionRecords.size + sectionLines.size).toString(),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.primary,
@@ -508,7 +511,7 @@ fun ArchiveScreen(
                                             }
                                         }
 
-                                        if (sectionRecords.isEmpty()) {
+                                        if (sectionRecords.isEmpty() && sectionLines.isEmpty()) {
                                             Text(
                                                 text = "— записей нет —",
                                                 style = MaterialTheme.typography.bodySmall,
@@ -516,6 +519,34 @@ fun ArchiveScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                                 modifier = Modifier.padding(horizontal = s.dp(10f), vertical = s.dp(2f)),
                                             )
+                                        } else if (sectionLines.isNotEmpty()) {
+                                            // Склад хлористого калия: по строке на каждое наименование
+                                            Surface(
+                                                shape = RoundedCornerShape(s.dp(10f)),
+                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .border(
+                                                        width = 1.dp,
+                                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                                        shape = RoundedCornerShape(s.dp(10f)),
+                                                    ),
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = s.dp(10f), vertical = s.dp(8f)),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                                ) {
+                                                    sectionLines.forEach { line ->
+                                                        Text(
+                                                            text = line,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurface,
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         } else {
                                             sectionRecords.forEach { rec ->
                                                 Surface(

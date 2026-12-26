@@ -98,6 +98,7 @@ fun SettingsScreen(
     val s = LocalUiScale.current
     var showTileInstructions by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(false) }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -230,6 +231,17 @@ fun SettingsScreen(
                     )
                 }
 
+                // Ознакомление: пошаговые подсказки по каждому разделу
+                SettingsActionRow(
+                    iconRes = R.drawable.ic_guide,
+                    title = "Ознакомление",
+                    subtitle = "Как считать и что нажимать — по шагам",
+                    onClick = {
+                        haptics.tap()
+                        showGuide = true
+                    },
+                )
+
                 // Плитка быстрого запуска в шторке
                 SettingsCard(title = "Шторка быстрого запуска") {
                     FilledTonalButton(
@@ -309,47 +321,16 @@ fun SettingsScreen(
                     }
                 }
 
-                // Пункт «О приложении» — заголовок по левому краю карточки, открывает окно в стиле Grafik
-                Surface(
-                    shape = RoundedCornerShape(s.dp(20f)),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = s.dp(50f))
-                            .clip(RoundedCornerShape(s.dp(20f)))
-                            .clickable(role = Role.Button) {
-                                haptics.tap()
-                                showAboutDialog = true
-                            }
-                            .padding(horizontal = s.dp(16f), vertical = s.dp(10f)),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_info),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(s.dp(20f)),
-                        )
-                        AutoScaledText(
-                            text = stringResource(R.string.about_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Start,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chevron_right),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(s.dp(20f)),
-                        )
-                    }
-                }
+                // Разработчик: сведения о приложении и авторе
+                SettingsActionRow(
+                    iconRes = R.drawable.ic_developer,
+                    title = stringResource(R.string.about_title),
+                    subtitle = "О приложении, версии и обновлениях",
+                    onClick = {
+                        haptics.tap()
+                        showAboutDialog = true
+                    },
+                )
 
                 Spacer(modifier = Modifier.height(s.dp(4f)))
             }
@@ -386,6 +367,66 @@ fun SettingsScreen(
 
     if (showAboutDialog) {
         GrafikAboutDialog(onDismiss = { showAboutDialog = false })
+    }
+
+    if (showGuide) {
+        GuideOverlay(onDismiss = { showGuide = false })
+    }
+}
+
+/** Кликабельная строка-действие в стиле карточек настроек: иконка, заголовок, пояснение, шеврон. */
+@Composable
+private fun SettingsActionRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    val s = LocalUiScale.current
+    Surface(
+        shape = RoundedCornerShape(s.dp(20f)),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = s.dp(56f))
+                .clip(RoundedCornerShape(s.dp(20f)))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = s.dp(16f), vertical = s.dp(10f)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(s.dp(20f)),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                AutoScaledText(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Start,
+                    maxLines = 1,
+                )
+                AutoScaledText(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Start,
+                    maxLines = 1,
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(s.dp(20f)),
+            )
+        }
     }
 }
 

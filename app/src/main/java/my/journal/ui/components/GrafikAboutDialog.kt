@@ -40,7 +40,7 @@ import my.journal.R
 import my.journal.ui.theme.LocalUiScale
 
 /**
- * Окно «О ПРИЛОЖЕНИИ» (по оформлению Grafik, без кнопки «ПОДДЕРЖАТЬ ПРОЕКТ»):
+ * Окно «РАЗРАБОТЧИК» (по оформлению Grafik, без кнопки «ПОДДЕРЖАТЬ ПРОЕКТ»):
  * - заголовок «О ПРИЛОЖЕНИИ»
  * - анимированная аватарка (dev_avatar_body.webp + вращающееся кольцо dev_avatar_ring.webp)
  * - «Alexey L», «РАЗРАБОТЧИК»
@@ -82,7 +82,7 @@ fun GrafikAboutDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 AutoScaledText(
-                    text = "О ПРИЛОЖЕНИИ",
+                    text = "РАЗРАБОТЧИК",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,

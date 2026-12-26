@@ -20,6 +20,7 @@
     <string name="btn_add_record">ДОБАВИТЬ ЗАПИСЬ</string>
     <string name="btn_clear_all">ОЧИСТИТЬ ВСЁ</string>
     <string name="btn_text_record">ТЕКСТОВАЯ ЗАПИСЬ</string>
+    <string name="btn_guide">ОЗНАКОМЛЕНИЕ</string>
 
     <!-- Поделиться -->
     <string name="share_chooser_title">Поделиться приложением «Журнал»</string>
@@ -31,5 +32,5 @@
     <string name="update_check_error">НЕВОЗМОЖНО ПРОВЕРИТЬ</string>
 
     <!-- О приложении -->
-    <string name="about_title">О приложении</string>
+    <string name="about_title">Разработчик</string>
 </resources>

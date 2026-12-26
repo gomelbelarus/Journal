@@ -35,6 +35,9 @@ object PotashOptions {
         TRANSPORT_BELAZ,
     )
 
-    /** Пропорции замеса: 1 часть KCL белый к N частям KCL красный. */
-    val mixRatios: List<String> = (2..10).map { "1/$it" }
+    /**
+     * Пропорции замеса: N частей KCL белый к 1 части KCL красный
+     * (2/1, 3/1, 4/1, 5/1 … 10/1). Вводится масса белого, красный считается из пропорции.
+     */
+    val mixRatios: List<String> = (2..10).map { "$it/1" }
 }

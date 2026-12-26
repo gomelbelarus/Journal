@@ -54,7 +54,7 @@ import my.journal.ui.theme.LocalUiScale
 
 private const val CALC_PREFIX = "РАСЧЁТ"
 private const val MIX_PREFIX = "ЗАМЕС "
-private val CALC_MIX_REGEX = Regex("""^ЗАМЕС\s+(1/(?:[2-9]|10))\s*\((\d+(?:[.,]\d+)?)\s*\+""")
+private val CALC_MIX_REGEX = Regex("""^ЗАМЕС\s+(\d{1,2}/\d{1,2})\s*\((\d+(?:[.,]\d+)?)\s*\+""")
 
 data class PotashRecordFields(
     val name: String? = null,
@@ -68,7 +68,7 @@ data class PotashRecordFields(
 
 data class PotashCalcFields(
     val whiteMixRaw: String = "",
-    val ratio: String = "1/5",
+    val ratio: String = "5/1",
     val mixExpanded: Boolean = false,
 )
 
@@ -117,9 +117,20 @@ internal fun formatTonnes(value: Double): String {
     return if (plain == "-0") "0" else plain.replace('.', ',')
 }
 
-/** Парсит знаменатель пропорции "1/N" (например "1/5" -> 5). */
-private fun ratioDenominator(ratio: String): Int {
-    return ratio.substringAfter('/').toIntOrNull()?.coerceIn(2, 10) ?: 5
+/**
+ * Разбирает пропорцию «белый/красный»: "5/1" -> 5 частей белого к 1 части красного.
+ * Старые карточки формата "1/5" читаются корректно (1 часть белого к 5 красного).
+ */
+private fun ratioParts(ratio: String): Pair<Int, Int> {
+    val white = ratio.substringBefore('/').toIntOrNull()?.coerceIn(1, 10) ?: 5
+    val red = ratio.substringAfter('/', "1").toIntOrNull()?.coerceIn(1, 10) ?: 1
+    return white to red
+}
+
+/** Масса KCL красный для замеса: white * красный / белый. */
+private fun redMixFor(whiteMix: Double, ratio: String): Double {
+    val (white, red) = ratioParts(ratio)
+    return whiteMix * red.toDouble() / white.toDouble()
 }
 
 /** Разбирает обычную запись движения склада хлористого калия для редактирования. */
@@ -194,7 +205,7 @@ fun computePotashSummary(
         (outgoings[PotashOptions.RED] ?: 0.0)
 
     val activeMix = whiteMix > 0.0 && ratio != null
-    val redMix = if (activeMix) whiteMix * ratioDenominator(ratio!!) else 0.0
+    val redMix = if (activeMix) redMixFor(whiteMix, ratio!!) else 0.0
     val totalMix = if (activeMix) whiteMix + redMix else 0.0
 
     if (activeMix) {
@@ -495,7 +506,8 @@ fun PotashRecordDialog(
 /**
  * Баннер-диалог расчёта остатков и замеса хлористого калия:
  * кнопки ЗАМЕШАТЬ, ОТМЕНА, СОХРАНИТЬ — крупными заглавными буквами.
- * При нажатии ЗАМЕШАТЬ открывается ввод KCL белый (в тоннах) и выбор пропорции 1/2..1/10.
+ * При нажатии ЗАМЕШАТЬ открывается ввод KCL белый (в тоннах) и выбор пропорции 2/1..10/1
+ * (частей белого к 1 части красного).
  */
 @Composable
 fun PotashCalculatorDialog(
@@ -623,9 +635,9 @@ fun PotashCalculatorDialog(
                                 )
                             }
                             if (summary.whiteMix > 0.0 && summary.ratio != null) {
-                                val parts = ratioDenominator(summary.ratio!!)
+                                val (whiteParts, redParts) = ratioParts(summary.ratio!!)
                                 AutoScaledText(
-                                    text = "1 ч. KCL белый (${formatTonnes(summary.whiteMix)} т) : $parts ч. KCL красный (${formatTonnes(summary.redMix)} т) → KCL смесь ${formatTonnes(summary.totalMix)} т",
+                                    text = "$whiteParts ч. KCL белый (${formatTonnes(summary.whiteMix)} т) : $redParts ч. KCL красный (${formatTonnes(summary.redMix)} т) → KCL смесь ${formatTonnes(summary.totalMix)} т",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary,

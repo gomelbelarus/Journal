@@ -28,6 +28,7 @@ import my.journal.ui.components.computePotashSummary
 import my.journal.ui.components.formatTonnes
 import my.journal.ui.components.isPotashCalcCard
 import my.journal.ui.components.isStructuredOtherTransfer
+import my.journal.ui.components.parsePotashCalcCard
 import my.journal.ui.components.parsePotashRecord
 import org.json.JSONArray
 import java.io.File
@@ -77,7 +78,16 @@ object ShiftReportGenerator {
      */
     internal fun potashNameLines(records: List<JournalRecord>): List<String> {
         if (records.isEmpty()) return emptyList()
-        val summary = computePotashSummary(records, whiteMix = 0.0, ratio = null)
+
+        // Если в смене сохранена карточка замеса — учитываем её в остатках по наименованиям
+        val mixFields = records.lastOrNull { it.title.trim().startsWith("ЗАМЕС ") }
+            ?.let { parsePotashCalcCard(it) }
+        val mixWhite = mixFields?.whiteMixRaw?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+        val summary = computePotashSummary(
+            records = records,
+            whiteMix = if (mixWhite > 0.0) mixWhite else 0.0,
+            ratio = if (mixWhite > 0.0) mixFields?.ratio else null,
+        )
 
         // Штуки по транспорту — отдельно для каждого наименования
         val pieces = mutableMapOf<String, LinkedHashMap<String, Int>>()

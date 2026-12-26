@@ -252,11 +252,12 @@ fun GuideOverlay(onDismiss: () -> Unit) {
                         val isLast = stepIndex >= topic.steps.lastIndex
                         Button(
                             onClick = {
+                                haptics.tap()
                                 if (isLast) {
-                                    haptics.confirm()
-                                    dismiss()
+                                    // последний шаг — назад к списку разделов, а не выход
+                                    topicKey = null
+                                    stepIndex = 0
                                 } else {
-                                    haptics.tap()
                                     stepIndex += 1
                                 }
                             },
@@ -267,7 +268,7 @@ fun GuideOverlay(onDismiss: () -> Unit) {
                             shape = RoundedCornerShape(s.dp(16f)),
                         ) {
                             AutoScaledText(
-                                text = if (isLast) "ЗАКОНЧИТЬ" else "ДАЛЕЕ",
+                                text = "ДАЛЕЕ",
                                 style = MaterialTheme.typography.labelLarge,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
@@ -292,7 +293,7 @@ private fun GuideMenu(onPick: (GuideTopic) -> Unit) {
             text = GuideContent.MENU_TITLE,
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.primary,
-            charsPerSecond = 26,
+            charsPerSecond = 11,
             startDelayMs = 60,
         )
         Spacer(modifier = Modifier.height(s.dp(8f)))
@@ -300,7 +301,7 @@ private fun GuideMenu(onPick: (GuideTopic) -> Unit) {
             text = GuideContent.MENU_INTRO,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            charsPerSecond = 120,
+            charsPerSecond = 40,
             startDelayMs = 420,
         )
         Spacer(modifier = Modifier.height(s.dp(14f)))
@@ -401,7 +402,7 @@ private fun GuideStepView(topic: GuideTopic, stepIndex: Int) {
             text = step.body,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            charsPerSecond = 150,
+            charsPerSecond = 45,
             startDelayMs = 80,
         )
 
@@ -411,7 +412,7 @@ private fun GuideStepView(topic: GuideTopic, stepIndex: Int) {
                 GuideBullet(
                     text = bullet,
                     accent = accent,
-                    delayMs = 220L + index * 90L,
+                    delayMs = 280L + index * 130L,
                     key = step.title,
                 )
             }

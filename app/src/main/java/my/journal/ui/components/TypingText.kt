@@ -45,10 +45,10 @@ fun TypingText(
         shown = 0
         finished = false
         if (startDelayMs > 0L) delay(startDelayMs)
-        val stepMs = (1000f / charsPerSecond.coerceAtLeast(10)).toLong().coerceAtLeast(8L)
+        val stepMs = (1000f / charsPerSecond.coerceAtLeast(6f)).toLong().coerceAtLeast(16L)
         var index = 0
         while (index < text.length) {
-            index = (index + 2).coerceAtMost(text.length)
+            index = (index + 1).coerceAtMost(text.length)
             shown = index
             delay(stepMs)
         }

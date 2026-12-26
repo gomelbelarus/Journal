@@ -310,9 +310,7 @@ object ShiftReportGenerator {
             fillPaint.color = accentBg
             canvas.drawRoundRect(headerRect, 10f, 10f, fillPaint)
             canvas.drawText(sectionTitle, MARGIN_X + 18f, y + 30f, sectionTitlePaint)
-            val countText = if (list.isEmpty()) "0" else "${list.size}"
-            val cw = sectionTitlePaint.measureText(countText)
-            canvas.drawText(countText, A4_WIDTH - MARGIN_X - 18f - cw, y + 30f, sectionTitlePaint)
+            // Счётчик записей в шапке раздела не выводим (по требованию — только название раздела)
             y += 56f
 
             if (list.isEmpty()) {

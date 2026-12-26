@@ -45,7 +45,7 @@ fun TypingText(
         shown = 0
         finished = false
         if (startDelayMs > 0L) delay(startDelayMs)
-        val stepMs = (1000f / charsPerSecond.coerceAtLeast(6f)).toLong().coerceAtLeast(16L)
+        val stepMs = (1000f / charsPerSecond.coerceAtLeast(6)).toLong().coerceAtLeast(16L)
         var index = 0
         while (index < text.length) {
             index = (index + 1).coerceAtMost(text.length)

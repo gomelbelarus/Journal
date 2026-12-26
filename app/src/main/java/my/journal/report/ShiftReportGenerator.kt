@@ -277,6 +277,12 @@ object ShiftReportGenerator {
             color = Color.BLACK
             textSize = 19f
         }
+        // Карточка склада хлористого калия: мелкий не жирный текст, чтобы остатки влезали в одну строку
+        val potashNotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 17f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        }
         val emptyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#8A95A5")
             textSize = 20f
@@ -295,6 +301,26 @@ object ShiftReportGenerator {
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setLineSpacing(4f, 1.0f)
                 .build()
+
+        // Подгоняем размер шрифта так, чтобы строка гарантированно уложилась в одну
+        fun makeFittedLayout(text: String, paint: TextPaint, width: Int, minSize: Float = 11f): StaticLayout {
+            val p = TextPaint(paint)
+            var size = paint.textSize
+            p.textSize = size
+            while (size > minSize && p.measureText(text) > width.toFloat()) {
+                size -= 0.5f
+                p.textSize = size
+            }
+            return StaticLayout.Builder.obtain(text, 0, text.length, p, width.coerceAtLeast(100))
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(2f, 1f)
+                .build()
+        }
+
+        // Записи склада хлористого калия без карточек расчёта — нужны для наименования и транспорта
+        val potashOthers: List<Pair<String, String>> = grouped["potash_warehouse"].orEmpty()
+            .filter { !isPotashCalcCard(it) }
+            .map { it.title to it.note }
 
         val innerPadX = 24f
         val innerPadY = 16f
@@ -321,8 +347,18 @@ object ShiftReportGenerator {
                         shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
                         shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                     }
+                    val potashLines = if (rec.sectionKey == "potash_warehouse" && isPotashCalcCard(rec)) {
+                        PotashDisplay.calcReportLines(rec.title, rec.note, potashOthers)
+                    } else {
+                        null
+                    }
                     var boxH = innerPadY * 2f
-                    if (hideCalcTitle) {
+                    if (potashLines != null) {
+                        boxH += makeFittedLayout(potashLines.first, potashNotePaint, textW).height
+                        potashLines.second?.let {
+                            boxH += 6f + makeFittedLayout(it, potashNotePaint, textW).height
+                        }
+                    } else if (hideCalcTitle) {
                         val nl = makeLayout(shownNote, rowTitlePaint, textW)
                         boxH += nl.height
                     } else {
@@ -423,10 +459,24 @@ object ShiftReportGenerator {
                         shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
                         shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                     }
-                    val tl = if (hideCalcTitle) null else makeLayout(shownTitle, rowTitlePaint, textW)
-                    val nl = if (shownNote.isNotBlank()) {
-                        makeLayout(shownNote, if (hideCalcTitle) rowTitlePaint else rowNotePaint, textW)
-                    } else null
+                    val potashLines = if (rec.sectionKey == "potash_warehouse" && isPotashCalcCard(rec)) {
+                        PotashDisplay.calcReportLines(rec.title, rec.note, potashOthers)
+                    } else {
+                        null
+                    }
+                    val tl = when {
+                        potashLines != null -> makeFittedLayout(potashLines.first, potashNotePaint, textW)
+                        hideCalcTitle -> null
+                        else -> makeLayout(shownTitle, rowTitlePaint, textW)
+                    }
+                    val nl = when {
+                        potashLines != null -> potashLines.second?.let {
+                            makeFittedLayout(it, potashNotePaint, textW)
+                        }
+                        shownNote.isNotBlank() ->
+                            makeLayout(shownNote, if (hideCalcTitle) rowTitlePaint else rowNotePaint, textW)
+                        else -> null
+                    }
                     val contentH = (tl?.height ?: 0) +
                         (if (tl != null && nl != null) 6f else 0f) +
                         (nl?.height ?: 0)

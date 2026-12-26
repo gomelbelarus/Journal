@@ -94,6 +94,7 @@ import my.journal.ui.components.ExportRecordDialog
 import my.journal.ui.theme.LocalUiScale
 import my.journal.ui.components.PackingRecordDialog
 import my.journal.ui.components.parseExportRecord
+import my.journal.model.PotashDisplay
 import my.journal.ui.components.OtherTransferDialog
 import my.journal.ui.components.isStructuredOtherTransfer
 import my.journal.ui.components.PotashCalcFields
@@ -429,6 +430,8 @@ fun SectionRecordsScreen(
                         items(items, key = { it.id }) { record ->
                             SwipeableRecordCard(
                                 record = record,
+                                shownTitle = PotashDisplay.displayTitle(meta.key, record.title),
+                                shownNote = PotashDisplay.displayNote(meta.key, record.title, record.note),
                                 onEdit = {
                                     haptics.tap()
                                     editingRecord = record
@@ -741,6 +744,8 @@ private fun SwipeableRecordCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    shownTitle: String = record.title,
+    shownNote: String = record.note,
 ) {
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
@@ -848,7 +853,7 @@ private fun SwipeableRecordCard(
                 verticalArrangement = Arrangement.spacedBy(s.dp(if (isCalcCard) 6f else 3f), Alignment.CenterVertically),
             ) {
                 AutoScaledText(
-                    text = record.title,
+                    text = shownTitle,
                     style = if (isCalcCard) {
                         MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 22.sp)
                     } else {
@@ -866,9 +871,9 @@ private fun SwipeableRecordCard(
                     maxSteps = 10,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (record.note.isNotBlank()) {
+                if (shownNote.isNotBlank()) {
                     AutoScaledText(
-                        text = record.note,
+                        text = shownNote,
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (isCalcCard) {
                             MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.90f)

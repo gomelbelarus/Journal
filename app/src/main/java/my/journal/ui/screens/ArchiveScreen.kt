@@ -72,6 +72,7 @@ import kotlinx.coroutines.launch
 import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
+import my.journal.model.PotashDisplay
 import my.journal.model.ShiftSchedule
 import my.journal.model.sectionTitleForKey
 import my.journal.report.ShiftReportGenerator
@@ -530,6 +531,8 @@ fun ArchiveScreen(
                                                     val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
                                                         rec.title.trim().startsWith("РАСЧЁТ") &&
                                                         rec.note.isNotBlank()
+                                                    val shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
+                                                    val shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                                                     Column(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -538,21 +541,21 @@ fun ArchiveScreen(
                                                     ) {
                                                         if (hideCalcTitle) {
                                                             Text(
-                                                                text = rec.note,
+                                                                text = shownNote,
                                                                 style = MaterialTheme.typography.bodySmall,
                                                                 fontWeight = FontWeight.SemiBold,
                                                                 color = MaterialTheme.colorScheme.onSurface,
                                                             )
                                                         } else {
                                                             Text(
-                                                                text = rec.title,
+                                                                text = shownTitle,
                                                                 style = MaterialTheme.typography.bodySmall,
                                                                 fontWeight = FontWeight.Bold,
                                                                 color = MaterialTheme.colorScheme.onSurface,
                                                             )
-                                                            if (rec.note.isNotBlank()) {
+                                                            if (shownNote.isNotBlank()) {
                                                                 Text(
-                                                                    text = rec.note,
+                                                                    text = shownNote,
                                                                     style = MaterialTheme.typography.labelSmall,
                                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                                 )

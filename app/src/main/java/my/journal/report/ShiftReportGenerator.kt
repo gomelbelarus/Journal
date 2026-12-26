@@ -15,6 +15,7 @@ import android.text.TextPaint
 import androidx.core.content.FileProvider
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
+import my.journal.model.PotashDisplay
 import my.journal.model.ShiftInfo
 import my.journal.model.ShiftSchedule
 import my.journal.ui.components.isPotashCalcCard
@@ -244,15 +245,17 @@ object ShiftReportGenerator {
                     val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
                         rec.title.trim().startsWith("РАСЧЁТ") &&
                         rec.note.isNotBlank()
+                    val shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
+                    val shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                     var boxH = innerPadY * 2f
                     if (hideCalcTitle) {
-                        val nl = makeLayout(rec.note, rowTitlePaint, textW)
+                        val nl = makeLayout(shownNote, rowTitlePaint, textW)
                         boxH += nl.height
                     } else {
-                        val tl = makeLayout(rec.title, rowTitlePaint, textW)
+                        val tl = makeLayout(shownTitle, rowTitlePaint, textW)
                         boxH += tl.height
-                        if (rec.note.isNotBlank()) {
-                            val nl = makeLayout(rec.note, rowNotePaint, textW)
+                        if (shownNote.isNotBlank()) {
+                            val nl = makeLayout(shownNote, rowNotePaint, textW)
                             boxH += 6f + nl.height
                         }
                     }
@@ -321,9 +324,11 @@ object ShiftReportGenerator {
                     val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
                         rec.title.trim().startsWith("РАСЧЁТ") &&
                         rec.note.isNotBlank()
-                    val tl = if (hideCalcTitle) null else makeLayout(rec.title, rowTitlePaint, textW)
-                    val nl = if (rec.note.isNotBlank()) {
-                        makeLayout(rec.note, if (hideCalcTitle) rowTitlePaint else rowNotePaint, textW)
+                    val shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
+                    val shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
+                    val tl = if (hideCalcTitle) null else makeLayout(shownTitle, rowTitlePaint, textW)
+                    val nl = if (shownNote.isNotBlank()) {
+                        makeLayout(shownNote, if (hideCalcTitle) rowTitlePaint else rowNotePaint, textW)
                     } else null
                     val contentH = (tl?.height ?: 0) +
                         (if (tl != null && nl != null) 6f else 0f) +

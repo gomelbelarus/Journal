@@ -17,6 +17,7 @@ import androidx.core.content.FileProvider
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import my.journal.BuildConfig
 import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
@@ -38,6 +39,7 @@ import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -726,8 +728,9 @@ object ShiftReportGenerator {
         strokePaint.color = lineRuleColor
         strokePaint.strokeWidth = 1.5f
         canvas.drawLine(MARGIN_X, footerY, A4_WIDTH - MARGIN_X, footerY, strokePaint)
-        val genTime = SimpleDateFormat("dd.MM.yyyy HH:mm", RU_LOCALE).format(Date())
-        canvas.drawText("Сформировано в приложении «Журнал» · $genTime", MARGIN_X, footerY + 38f, footerPaint)
+        footerLines().forEachIndexed { index, line ->
+            canvas.drawText(line, MARGIN_X, footerY + 34f + index * 26f, footerPaint)
+        }
 
         // QR-код на страницу приложения в GitHub — открыть, прочитать и скачать
         qrBitmap(APP_URL, QR_SIZE)?.let { qr ->
@@ -748,6 +751,37 @@ object ShiftReportGenerator {
         }
         bitmap.recycle()
         return outFile
+    }
+
+    /**
+     * Текст подвала PNG — три строки:
+     *  «Сформировано в приложении «Журнал»»,
+     *  «Версия приложения: 1.2» (берётся из сборки автоматически),
+     *  «Время формирования: 02 часа 19 минут» (время без даты).
+     */
+    fun footerLines(timestampMs: Long = System.currentTimeMillis()): List<String> {
+        val cal = Calendar.getInstance().apply { timeInMillis = timestampMs }
+        val hours = cal.get(Calendar.HOUR_OF_DAY)
+        val minutes = cal.get(Calendar.MINUTE)
+        val hoursText = String.format(Locale.US, "%02d", hours)
+        val minutesText = String.format(Locale.US, "%02d", minutes)
+        return listOf(
+            "Сформировано в приложении «Журнал»",
+            "Версия приложения: ${BuildConfig.VERSION_NAME}",
+            "Время формирования: $hoursText ${pluralRu(hours, "час", "часа", "часов")} " +
+                "$minutesText ${pluralRu(minutes, "минута", "минуты", "минут")}",
+        )
+    }
+
+    /** Склонение числительных: 1 час, 2 часа, 5 часов. */
+    private fun pluralRu(value: Int, one: String, few: String, many: String): String {
+        val mod100 = value % 100
+        val mod10 = value % 10
+        return when {
+            mod10 == 1 && mod100 != 11 -> one
+            mod10 in 2..4 && mod100 !in 12..14 -> few
+            else -> many
+        }
     }
 
     private fun sharePngFile(context: Context, file: File, subject: String) {

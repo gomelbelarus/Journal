@@ -113,7 +113,6 @@ fun ArchiveScreen(
     var detailRecord by remember { mutableStateOf<JournalRecord?>(null) }
 
     val items = store.archive
-    val dateFormat = remember { SimpleDateFormat("dd.MM.yyyy · HH:mm", Locale("ru", "BY")) }
 
     Scaffold(
         modifier = modifier
@@ -383,8 +382,9 @@ fun ArchiveScreen(
                     val headerDateShift = remember(openedSnapshot) {
                         ShiftReportGenerator.archiveDateShiftLabel(openedSnapshot)
                     }
-                    val genFooter = remember(openedSnapshot) {
-                        "Сформировано в приложении «Журнал» · " + dateFormat.format(Date(openedSnapshot.createdAtMs))
+                    // Подвал как в PNG: приложение, версия, время формирования
+                    val genFooterLines = remember(openedSnapshot) {
+                        ShiftReportGenerator.footerLines(openedSnapshot.createdAtMs)
                     }
 
                     // Лист предпросмотра журнала (повторяет макет генерируемого PNG-отчёта)
@@ -670,13 +670,17 @@ fun ArchiveScreen(
                                     thickness = 1.dp,
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
                                 )
-                                AutoScaledText(
-                                    text = genFooter,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                    maxLines = 1,
-                                    minFontSize = 6.0.sp,
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    genFooterLines.forEach { line ->
+                                        AutoScaledText(
+                                            text = line,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                            maxLines = 1,
+                                            minFontSize = 6.0.sp,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

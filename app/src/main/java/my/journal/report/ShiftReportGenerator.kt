@@ -655,7 +655,7 @@ object ShiftReportGenerator {
                         val bracketPath = Path().apply {
                             moveTo(bracketX, y - 12f)
                             lineTo(bracketX, bracketMidY - cornerR)
-                            quadraticBezierTo(bracketX, bracketMidY, bracketX + cornerR, bracketMidY)
+                            quadTo(bracketX, bracketMidY, bracketX + cornerR, bracketMidY)
                             lineTo(cardLeft, bracketMidY)
                         }
                         strokePaint.color = accent

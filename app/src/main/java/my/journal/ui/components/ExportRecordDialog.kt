@@ -264,15 +264,17 @@ fun ExportRecordDialog(
     // чтобы никогда не перезаписывать введённое пользователем вручную число.
     var lastAutoQty by remember { mutableStateOf<String?>(null) }
 
-    val parsedUnits = transportUnitsRaw.toIntOrNull()
-    val isUnitsValid = parsedUnits != null && parsedUnits > 0
+    // Единицы транспорта можно не указывать: пустое поле = 0, запись всё равно добавляется,
+    // а ноль единиц транспорта в отчёт не попадает
+    val parsedUnits = transportUnitsRaw.toIntOrNull() ?: 0
+    val hasUnits = parsedUnits > 0
     val parsedQty = quantityRaw.replace(',', '.').toDoubleOrNull()
     val isQtyValid = parsedQty != null && parsedQty > 0.0
     val canSubmit = product != null && color != null && place != null &&
-        packaging != null && transport != null && isUnitsValid && isQtyValid
+        packaging != null && transport != null && isQtyValid
 
-    val suggestedGondolaQty: Int? = if (isGondolaTransport(transport) && isUnitsValid) {
-        parsedUnits!! * GONDOLA_TONNES_PER_UNIT
+    val suggestedGondolaQty: Int? = if (isGondolaTransport(transport) && hasUnits) {
+        parsedUnits * GONDOLA_TONNES_PER_UNIT
     } else {
         null
     }
@@ -301,7 +303,12 @@ fun ExportRecordDialog(
             return
         }
         val qtyDisplay = quantityRaw.trim().trimEnd(',', '.')
-        val transportDisplay = "${parsedUnits!!} ${declineTransport(transport!!, parsedUnits)}"
+        // Ноль единиц транспорта в запись не пишем: остаётся только вид транспорта
+        val transportDisplay = if (hasUnits) {
+            "$parsedUnits ${declineTransport(transport!!, parsedUnits)}"
+        } else {
+            transport!!
+        }
         val qtyLabel = "($qtyDisplay ${declineTonnes(qtyDisplay)})"
         val title = "${product!!}, $transportDisplay, $qtyLabel, ${place!!}"
         val note = "${color!!}, ${packaging!!}".uppercase(RU_LOCALE)
@@ -505,11 +512,8 @@ fun ExportRecordDialog(
                 // Полная читаемая сводка — в точном формате карточки раздела
                 val topPreview = buildList {
                     product?.let { add(it) }
-                    if (transport != null && isUnitsValid) {
-                        add("${parsedUnits!!} ${declineTransport(transport!!, parsedUnits)}")
-                    } else {
-                        transport?.let { add(it) }
-                        if (isUnitsValid) add("$parsedUnits")
+                    transport?.let { current ->
+                        add(if (hasUnits) "$parsedUnits ${declineTransport(current, parsedUnits)}" else current)
                     }
                     if (isQtyValid) {
                         val qtyDisplay = quantityRaw.trim().trimEnd(',', '.')

@@ -74,6 +74,7 @@ import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
 import my.journal.model.ExportDirections
+import my.journal.model.ExportDisplay
 import my.journal.model.PotashDisplay
 import my.journal.model.TareFields
 import my.journal.model.ShiftSchedule
@@ -572,7 +573,7 @@ fun ArchiveScreen(
                                                         shownTitle = t
                                                         shownNote = n
                                                     } else {
-                                                        shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
+                                                        shownTitle = ExportDisplay.displayTitle(rec.sectionKey, rec.title)
                                                         shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                                                     }
                                                     val direction = remember(rec.payloadJson) {

@@ -89,6 +89,7 @@ import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
 import my.journal.model.AppScreen
 import my.journal.model.ExportDirections
+import my.journal.model.ExportDisplay
 import my.journal.model.SectionMeta
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.ExportRecordDialog
@@ -433,7 +434,7 @@ fun SectionRecordsScreen(
                         items(items, key = { it.id }) { record ->
                             SwipeableRecordCard(
                                 record = record,
-                                shownTitle = PotashDisplay.displayTitle(meta.key, record.title),
+                                shownTitle = ExportDisplay.displayTitle(meta.key, record.title),
                                 shownNote = PotashDisplay.displayNote(meta.key, record.title, record.note),
                                 onEdit = {
                                     haptics.tap()

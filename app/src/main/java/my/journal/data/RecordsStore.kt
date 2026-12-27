@@ -41,7 +41,12 @@ class RecordsStore(context: Context) {
     fun recordsFor(sectionKey: String): List<JournalRecord> =
         _records.filter { it.sectionKey == sectionKey }
 
-    fun add(sectionKey: String, title: String, note: String = ""): JournalRecord {
+    fun add(
+        sectionKey: String,
+        title: String,
+        note: String = "",
+        payloadJson: String = "",
+    ): JournalRecord {
         pruneExpired()
         val now = System.currentTimeMillis()
         val shift = ShiftSchedule.shiftForTimestamp(now)
@@ -52,6 +57,7 @@ class RecordsStore(context: Context) {
             note = note.trim(),
             createdAtMs = now,
             shiftLabel = "${shift.shiftTitle} (${if (shift.isDayShift) "день" else "ночь"})",
+            payloadJson = payloadJson,
         )
         _records.add(0, record)
         save()
@@ -59,13 +65,19 @@ class RecordsStore(context: Context) {
     }
 
     /** Обновляет существующую запись на месте, сохраняя её позицию и время создания. */
-    fun update(id: Long, title: String, note: String = ""): Boolean {
+    fun update(
+        id: Long,
+        title: String,
+        note: String = "",
+        payloadJson: String = "",
+    ): Boolean {
         val index = _records.indexOfFirst { it.id == id }
         if (index < 0) return false
         val current = _records[index]
         _records[index] = current.copy(
             title = title.trim(),
             note = note.trim(),
+            payloadJson = payloadJson,
         )
         save()
         return true

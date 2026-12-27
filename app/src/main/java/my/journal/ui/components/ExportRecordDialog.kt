@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import java.util.Locale
 import my.journal.R
+import my.journal.model.ExportDirections
 import my.journal.model.ExportOptions
 import my.journal.ui.theme.LocalUiScale
 
@@ -240,9 +242,11 @@ fun parseExportRecord(title: String, note: String): ExportRecordFields {
 @Composable
 fun ExportRecordDialog(
     onDismiss: () -> Unit,
-    onConfirm: (title: String, note: String) -> Unit,
+    onConfirm: (title: String, note: String, direction: String?) -> Unit,
     initial: ExportRecordFields? = null,
     isEdit: Boolean = false,
+    showDirection: Boolean = false,
+    initialDirection: String? = null,
 ) {
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
@@ -255,6 +259,7 @@ fun ExportRecordDialog(
     var transport by remember { mutableStateOf(initial?.transport) }
     var transportUnitsRaw by remember { mutableStateOf(initial?.transportUnits.orEmpty()) }
     var quantityRaw by remember { mutableStateOf(initial?.quantity.orEmpty()) }
+    var direction by remember { mutableStateOf(initialDirection) }
     // Хранит последнее автоматически подставленное значение (единиц × 69),
     // чтобы никогда не перезаписывать введённое пользователем вручную число.
     var lastAutoQty by remember { mutableStateOf<String?>(null) }
@@ -300,7 +305,7 @@ fun ExportRecordDialog(
         val qtyLabel = "($qtyDisplay ${declineTonnes(qtyDisplay)})"
         val title = "${product!!}, $transportDisplay, $qtyLabel, ${place!!}"
         val note = "${color!!}, ${packaging!!}".uppercase(RU_LOCALE)
-        onConfirm(title, note)
+        onConfirm(title, note, direction)
     }
 
     AnimatedDialog(
@@ -324,17 +329,34 @@ fun ExportRecordDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(s.dp(40f)),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(if (isEdit) R.drawable.ic_check else R.drawable.ic_add),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(s.dp(20f)),
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .size(s.dp(40f))
+                            .align(Alignment.Center),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(if (isEdit) R.drawable.ic_check else R.drawable.ic_add),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(s.dp(20f)),
+                            )
+                        }
+                    }
+
+                    // Направление отгрузки — выпадающее меню справа от «+»
+                    if (showDirection) {
+                        LabeledDropdownButton(
+                            label = "направление",
+                            selected = direction,
+                            options = ExportDirections.shorts,
+                            onSelect = { direction = it },
+                            modifier = Modifier
+                                .width(s.dp(132f))
+                                .align(Alignment.CenterEnd),
                         )
                     }
                 }

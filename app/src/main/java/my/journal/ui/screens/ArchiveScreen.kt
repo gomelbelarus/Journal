@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -72,6 +73,7 @@ import kotlinx.coroutines.launch
 import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
+import my.journal.model.ExportDirections
 import my.journal.model.PotashDisplay
 import my.journal.model.TareFields
 import my.journal.model.ShiftSchedule
@@ -573,10 +575,18 @@ fun ArchiveScreen(
                                                         shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
                                                         shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                                                     }
-                                                    Column(
+                                                    val direction = remember(rec.payloadJson) {
+                                                        ExportDirections.fromPayload(rec.payloadJson)
+                                                    }
+                                                    Row(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .padding(horizontal = s.dp(10f), vertical = s.dp(8f)),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    ) {
+                                                    Column(
+                                                        modifier = Modifier.weight(1f),
                                                         verticalArrangement = Arrangement.spacedBy(2.dp),
                                                     ) {
                                                         if (hideCalcTitle) {
@@ -598,6 +608,33 @@ fun ArchiveScreen(
                                                                     text = shownNote,
                                                                     style = MaterialTheme.typography.labelSmall,
                                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+
+                                                        // Направление как в PNG: справа флаг, под ним страна
+                                                        if (direction != null) {
+                                                            Column(
+                                                                horizontalAlignment = Alignment.End,
+                                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                            ) {
+                                                                Image(
+                                                                    painter = painterResource(direction.flagRes),
+                                                                    contentDescription = direction.full,
+                                                                    modifier = Modifier
+                                                                        .width(s.dp(38f))
+                                                                        .height(s.dp(25f))
+                                                                        .border(
+                                                                            width = 0.5.dp,
+                                                                            color = MaterialTheme.colorScheme.outlineVariant,
+                                                                        ),
+                                                                )
+                                                                Text(
+                                                                    text = direction.full,
+                                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
+                                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                                    maxLines = 1,
                                                                 )
                                                             }
                                                         }

@@ -88,6 +88,7 @@ import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
 import my.journal.model.AppScreen
+import my.journal.model.ExportDirections
 import my.journal.model.SectionMeta
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.ExportRecordDialog
@@ -455,9 +456,10 @@ fun SectionRecordsScreen(
                     haptics.tap()
                     showAddDialog = false
                 },
-                onConfirm = { title, note ->
+                showDirection = meta.screen == AppScreen.Export,
+                onConfirm = { title, note, direction ->
                     haptics.confirm()
-                    store.add(meta.key, title, note)
+                    store.add(meta.key, title, note, ExportDirections.payloadJson(direction))
                     nowMs = System.currentTimeMillis()
                     showAddDialog = false
                 },
@@ -555,13 +557,20 @@ fun SectionRecordsScreen(
             ExportRecordDialog(
                 initial = parseExportRecord(recordToEdit.title, recordToEdit.note),
                 isEdit = true,
+                showDirection = meta.screen == AppScreen.Export,
+                initialDirection = ExportDirections.fromPayload(recordToEdit.payloadJson)?.short,
                 onDismiss = {
                     haptics.tap()
                     editingRecord = null
                 },
-                onConfirm = { title, note ->
+                onConfirm = { title, note, direction ->
                     haptics.confirm()
-                    store.update(recordToEdit.id, title, note)
+                    store.update(
+                        recordToEdit.id,
+                        title,
+                        note,
+                        ExportDirections.payloadJson(direction),
+                    )
                     nowMs = System.currentTimeMillis()
                     editingRecord = null
                 },
@@ -875,10 +884,17 @@ private fun SwipeableRecordCard(
                 .clip(shape)
                 .clickable(onClick = onEdit),
         ) {
-            Column(
+            val direction = remember(record.payloadJson) {
+                ExportDirections.fromPayload(record.payloadJson)
+            }
+            Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = s.dp(if (isCalcCard) 14f else 12f), vertical = s.dp(if (isCalcCard) 14f else 10f)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+            Column(
+                modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(s.dp(if (isCalcCard) 6f else 3f), Alignment.CenterVertically),
             ) {
@@ -915,6 +931,31 @@ private fun SwipeableRecordCard(
                         minFontSize = 5.5.sp,
                         maxSteps = 16,
                         modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+                // Направление отгрузки — жирным шрифтом справа в карточке
+                if (direction != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(start = s.dp(6f))
+                            .width(1.dp)
+                            .height(s.dp(if (isCalcCard) 44f else 30f))
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)),
+                    )
+                    AutoScaledText(
+                        text = direction.short.uppercase(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        minFontSize = 7.sp,
+                        maxSteps = 8,
+                        modifier = Modifier
+                            .padding(start = s.dp(8f))
+                            .widthIn(max = s.dp(104f)),
                     )
                 }
             }

@@ -19,6 +19,8 @@ import com.google.zxing.qrcode.QRCodeWriter
 import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
+import my.journal.model.ExportDirection
+import my.journal.model.ExportDirections
 import my.journal.model.PotashDisplay
 import my.journal.model.PotashOptions
 import my.journal.model.TareFields
@@ -57,6 +59,10 @@ object ShiftReportGenerator {
     private const val HEADER_TOP = 64f
     private const val FOOTER_HEIGHT = 156f
     private const val QR_SIZE = 112
+    // Блок направления в карточке экспорта: флаг + подпись страны под ним (справа)
+    private const val DIR_BLOCK_W = 176f
+    private const val DIR_FLAG_W = 94f
+    private const val DIR_FLAG_H = 63f
     private const val APP_URL = "https://github.com/gomelbelarus/Journal"
 
     internal val REPORT_SECTIONS = listOf(
@@ -159,6 +165,10 @@ object ShiftReportGenerator {
         "tare" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_tare),
         "note" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_text),
     )
+
+    /** Направление отгрузки на экспорт (только для раздела «ОТГРУЗКА НА ЭКСПОРТ»). */
+    private fun exportDirectionOf(record: JournalRecord): ExportDirection? =
+        if (record.sectionKey == "export") ExportDirections.fromPayload(record.payloadJson) else null
 
     private fun sectionStyleFor(key: String): SectionStyle =
         SECTION_STYLES[key] ?: SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_archive)
@@ -300,6 +310,7 @@ object ShiftReportGenerator {
                         note = obj.optString("note", ""),
                         createdAtMs = obj.optLong("createdAtMs", 0L),
                         shiftLabel = obj.optString("shiftLabel", ""),
+                        payloadJson = obj.optString("payloadJson", ""),
                     ),
                 )
             }
@@ -391,6 +402,12 @@ object ShiftReportGenerator {
             textSize = 17f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
+        // Подпись страны под флагом в блоке направления
+        val dirCaptionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 17f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        }
         val emptyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#8A95A5")
             textSize = 20f
@@ -421,6 +438,20 @@ object ShiftReportGenerator {
             }
             return StaticLayout.Builder.obtain(text, 0, text.length, p, width.coerceAtLeast(100))
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(2f, 1f)
+                .build()
+        }
+
+        fun dirCaptionLayout(full: String): StaticLayout {
+            val p = TextPaint(dirCaptionPaint)
+            var size = dirCaptionPaint.textSize
+            p.textSize = size
+            while (size > 12f && p.measureText(full) > DIR_BLOCK_W) {
+                size -= 0.5f
+                p.textSize = size
+            }
+            return StaticLayout.Builder.obtain(full, 0, full.length, p, DIR_BLOCK_W.toInt())
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
                 .setLineSpacing(2f, 1f)
                 .build()
         }
@@ -457,19 +488,19 @@ object ShiftReportGenerator {
                         shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
                         shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                     }
-                    var boxH = innerPadY * 2f
+                    val direction = exportDirectionOf(rec)
+                    val rowTextW = if (direction != null) (textW - DIR_BLOCK_W - 14f).toInt() else textW
+                    var textH = 0f
                     if (hideCalcTitle) {
-                        val nl = makeLayout(shownNote, rowTitlePaint, textW)
-                        boxH += nl.height
+                        textH += makeLayout(shownNote, rowTitlePaint, rowTextW).height
                     } else {
-                        val tl = makeLayout(shownTitle, rowTitlePaint, textW)
-                        boxH += tl.height
+                        textH += makeLayout(shownTitle, rowTitlePaint, rowTextW).height
                         if (shownNote.isNotBlank()) {
-                            val nl = makeLayout(shownNote, rowNotePaint, textW)
-                            boxH += 6f + nl.height
+                            textH += 6f + makeLayout(shownNote, rowNotePaint, rowTextW).height
                         }
                     }
-                    neededHeight += boxH + 12f
+                    val dirH = direction?.let { DIR_FLAG_H + 6f + dirCaptionLayout(it.full).height } ?: 0f
+                    neededHeight += innerPadY * 2f + maxOf(textH, dirH) + 12f
                 }
             }
             neededHeight += 24f
@@ -583,13 +614,18 @@ object ShiftReportGenerator {
                         shownTitle = PotashDisplay.displayTitle(rec.sectionKey, rec.title)
                         shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                     }
-                    val tl = if (hideCalcTitle) null else makeLayout(shownTitle, rowTitlePaint, textW)
+                    val direction = exportDirectionOf(rec)
+                    val rowTextW = if (direction != null) (textW - DIR_BLOCK_W - 14f).toInt() else textW
+                    val tl = if (hideCalcTitle) null else makeLayout(shownTitle, rowTitlePaint, rowTextW)
                     val nl = if (shownNote.isNotBlank()) {
-                        makeLayout(shownNote, if (hideCalcTitle) rowTitlePaint else rowNotePaint, textW)
+                        makeLayout(shownNote, if (hideCalcTitle) rowTitlePaint else rowNotePaint, rowTextW)
                     } else null
-                    val contentH = (tl?.height ?: 0) +
+                    val textH = ((tl?.height ?: 0) +
                         (if (tl != null && nl != null) 6f else 0f) +
-                        (nl?.height ?: 0)
+                        (nl?.height ?: 0)).toFloat()
+                    val dirCaption = direction?.let { dirCaptionLayout(it.full) }
+                    val dirH = if (dirCaption != null) DIR_FLAG_H + 6f + dirCaption.height else 0f
+                    val contentH = maxOf(textH, dirH)
                     val boxH = innerPadY * 2f + contentH
                     val rect = RectF(MARGIN_X, y, A4_WIDTH - MARGIN_X, y + boxH)
 
@@ -600,7 +636,7 @@ object ShiftReportGenerator {
                     canvas.drawRoundRect(rect, 12f, 12f, strokePaint)
 
                     canvas.save()
-                    canvas.translate(MARGIN_X + innerPadX, y + innerPadY)
+                    canvas.translate(MARGIN_X + innerPadX, y + innerPadY + (contentH - textH) / 2f)
                     if (tl != null) {
                         tl.draw(canvas)
                         if (nl != null) {
@@ -611,6 +647,32 @@ object ShiftReportGenerator {
                         nl.draw(canvas)
                     }
                     canvas.restore()
+
+                    // Направление: справа флаг страны, под флагом — название государства
+                    if (direction != null && dirCaption != null) {
+                        val blockRight = MARGIN_X + contentWidth - innerPadX
+                        val blockLeft = blockRight - DIR_BLOCK_W
+                        val dirTop = y + innerPadY + (contentH - dirH) / 2f
+                        val flagLeft = blockLeft + (DIR_BLOCK_W - DIR_FLAG_W) / 2f
+                        val flagRect = RectF(flagLeft, dirTop, flagLeft + DIR_FLAG_W, dirTop + DIR_FLAG_H)
+                        runCatching { context.getDrawable(direction.flagRes) }.getOrNull()?.let { flag ->
+                            flag.setBounds(
+                                flagRect.left.toInt(),
+                                flagRect.top.toInt(),
+                                flagRect.right.toInt(),
+                                flagRect.bottom.toInt(),
+                            )
+                            flag.draw(canvas)
+                        }
+                        // Тонкая рамка, чтобы белые полосы флага не сливались с листом
+                        strokePaint.color = borderColor
+                        strokePaint.strokeWidth = 1.2f
+                        canvas.drawRect(flagRect, strokePaint)
+                        canvas.save()
+                        canvas.translate(blockLeft, dirTop + DIR_FLAG_H + 6f)
+                        dirCaption.draw(canvas)
+                        canvas.restore()
+                    }
 
                     y += boxH + 12f
                 }

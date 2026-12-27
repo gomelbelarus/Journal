@@ -156,7 +156,7 @@ object ShiftReportGenerator {
     // Цвета шапок разделов (по требованию): экспорт — тёмный хаки,
     // РБ — глубокий голубой, фасовка — лимонный
     private val KHAKI_BG = Color.parseColor("#BDB76B")
-    private val DEEP_SKY_BG = Color.parseColor("#00BFFF")
+    private val DEEP_SKY_BG = Color.parseColor("#8FB6D6")
     private val LEMON_BG = Color.parseColor("#FFFACD")
     private val RUST_BG = Color.parseColor("#A9502F")
     private val GRAY_BG = Color.parseColor("#E3E7EC")
@@ -754,7 +754,10 @@ object ShiftReportGenerator {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
+            // Подпись к картинке: SUBJECT читает Telegram, TEXT понимают WhatsApp и другие клиенты.
+            // Viber при отправке изображения текст игнорирует — это его особенность, не наша ошибка.
             putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, subject)
             putExtra(Intent.EXTRA_STREAM, uri)
             clipData = ClipData.newRawUri(subject, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

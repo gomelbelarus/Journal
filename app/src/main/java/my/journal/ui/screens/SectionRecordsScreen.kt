@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -92,6 +93,7 @@ import my.journal.model.ExportDirections
 import my.journal.model.ExportDisplay
 import my.journal.model.SectionMeta
 import my.journal.ui.components.AutoScaledText
+import my.journal.ui.components.TransportPartBracket
 import my.journal.ui.components.ExportRecordDialog
 import my.journal.ui.theme.LocalUiScale
 import my.journal.ui.components.PackingRecordDialog
@@ -155,6 +157,8 @@ fun SectionRecordsScreen(
     }
 
     val items = store.recordsFor(meta.key)
+    // Записи без единиц транспорта (продукт в том же транспорте) показываем ниже карточек с вагонами
+    val shownItems = remember(items) { ExportDisplay.sortForDisplay(meta.key, items) }
 
     fun removeWithUndo(record: JournalRecord) {
         val removed = store.delete(record.id) ?: return
@@ -431,9 +435,10 @@ fun SectionRecordsScreen(
                         contentPadding = PaddingValues(bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(items, key = { it.id }) { record ->
+                        items(shownItems, key = { it.id }) { record ->
                             SwipeableRecordCard(
                                 record = record,
+                                isPartOfTransport = ExportDisplay.isPartOfTransport(meta.key, record.title),
                                 shownTitle = ExportDisplay.displayTitle(meta.key, record.title),
                                 shownNote = PotashDisplay.displayNote(meta.key, record.title, record.note),
                                 onEdit = {
@@ -786,6 +791,7 @@ private fun SwipeableRecordCard(
     modifier: Modifier = Modifier,
     shownTitle: String = record.title,
     shownNote: String = record.note,
+    isPartOfTransport: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
@@ -863,6 +869,22 @@ private fun SwipeableRecordCard(
         },
     ) {
         val isCalcCard = isPotashCalcCard(record)
+        val cardHeight = if (isCalcCard) 98f else 74f
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+        // Карточка «часть отгрузки»: скобка слева, связывает её с транспортом выше
+        if (isPartOfTransport) {
+            TransportPartBracket(
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                modifier = Modifier
+                    .width(s.dp(15f))
+                    // начинаем чуть выше карточки, чтобы скобка «дотягивалась» до транспорта сверху
+                    .height(s.dp(cardHeight + 10f))
+                    .offset(y = s.dp(-10f)),
+            )
+        }
         Surface(
             shape = shape,
             color = if (isCalcCard) {
@@ -880,8 +902,8 @@ private fun SwipeableRecordCard(
                 BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
             },
             modifier = Modifier
-                .fillMaxWidth()
-                .height(s.dp(if (isCalcCard) 98f else 74f))
+                .weight(1f)
+                .height(s.dp(cardHeight))
                 .clip(shape)
                 .clickable(onClick = onEdit),
         ) {
@@ -960,6 +982,7 @@ private fun SwipeableRecordCard(
                     )
                 }
             }
+        }
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -82,6 +83,7 @@ import my.journal.model.sectionTitleForKey
 import my.journal.report.ShiftReportGenerator
 import my.journal.ui.components.AnimatedDialog
 import my.journal.ui.components.AutoScaledText
+import my.journal.ui.components.TransportPartBracket
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
 import java.text.SimpleDateFormat
@@ -478,7 +480,10 @@ fun ArchiveScreen(
                                 }
                                 previewSections.forEach { section ->
                                     val sectionTitle = section.title
-                                    val sectionRecords = section.records
+                                    val sectionRecords = ExportDisplay.sortForDisplay(
+                                        section.records.firstOrNull()?.sectionKey,
+                                        section.records,
+                                    )
                                     val sectionLines = section.lines
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
@@ -552,11 +557,25 @@ fun ArchiveScreen(
                                             }
                                         } else {
                                             sectionRecords.forEach { rec ->
+                                                val isPart = ExportDisplay.isPartOfTransport(rec.sectionKey, rec.title)
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                if (isPart) {
+                                                    TransportPartBracket(
+                                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                                                        modifier = Modifier
+                                                            .width(s.dp(11f))
+                                                            .heightIn(min = s.dp(34f))
+                                                            .offset(y = s.dp(-4f)),
+                                                    )
+                                                }
                                                 Surface(
                                                     shape = RoundedCornerShape(s.dp(10f)),
                                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                                     modifier = Modifier
-                                                        .fillMaxWidth()
+                                                        .weight(1f)
                                                         .border(
                                                             width = 1.dp,
                                                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
@@ -640,6 +659,7 @@ fun ArchiveScreen(
                                                             }
                                                         }
                                                     }
+                                                }
                                                 }
                                             }
                                         }

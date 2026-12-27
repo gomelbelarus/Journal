@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
@@ -61,6 +62,8 @@ object ShiftReportGenerator {
     private const val FOOTER_HEIGHT = 156f
     private const val QR_SIZE = 112
     // Блок направления в карточке экспорта: флаг + подпись страны под ним (справа)
+    // Отступ карточки «часть отгрузки» под скобку
+    private const val PART_INDENT = 26f
     private const val DIR_BLOCK_W = 176f
     private const val DIR_FLAG_W = 94f
     private const val DIR_FLAG_H = 63f
@@ -353,6 +356,11 @@ object ShiftReportGenerator {
                             .filter { !isStructuredOtherTransfer(it.title, it.note) }
                         if (includeEmptySections || list.isNotEmpty()) SectionBlock(key, title, list) else null
                     }
+                    // Экспорт и РБ: записи без единиц транспорта — всегда ниже карточек с вагонами
+                    "export", "local_rb" -> {
+                        val list = ExportDisplay.sortForDisplay(key, grouped[key].orEmpty())
+                        if (includeEmptySections || list.isNotEmpty()) SectionBlock(key, title, list) else null
+                    }
                     else -> {
                         val list = grouped[key].orEmpty()
                         if (includeEmptySections || list.isNotEmpty()) SectionBlock(key, title, list) else null
@@ -490,7 +498,11 @@ object ShiftReportGenerator {
                         shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                     }
                     val direction = exportDirectionOf(rec)
-                    val rowTextW = if (direction != null) (textW - DIR_BLOCK_W - 14f).toInt() else textW
+                    val isPart = ExportDisplay.isPartOfTransport(rec.sectionKey, rec.title)
+                    val rowTextW = (
+                        textW - (if (isPart) PART_INDENT else 0f) -
+                            (if (direction != null) DIR_BLOCK_W + 14f else 0f)
+                        ).toInt()
                     var textH = 0f
                     if (hideCalcTitle) {
                         textH += makeLayout(shownNote, rowTitlePaint, rowTextW).height
@@ -616,7 +628,12 @@ object ShiftReportGenerator {
                         shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
                     }
                     val direction = exportDirectionOf(rec)
-                    val rowTextW = if (direction != null) (textW - DIR_BLOCK_W - 14f).toInt() else textW
+                    val isPart = ExportDisplay.isPartOfTransport(rec.sectionKey, rec.title)
+                    val cardLeft = MARGIN_X + if (isPart) PART_INDENT else 0f
+                    val rowTextW = (
+                        textW - (if (isPart) PART_INDENT else 0f) -
+                            (if (direction != null) DIR_BLOCK_W + 14f else 0f)
+                        ).toInt()
                     val tl = if (hideCalcTitle) null else makeLayout(shownTitle, rowTitlePaint, rowTextW)
                     val nl = if (shownNote.isNotBlank()) {
                         makeLayout(shownNote, if (hideCalcTitle) rowTitlePaint else rowNotePaint, rowTextW)
@@ -628,7 +645,27 @@ object ShiftReportGenerator {
                     val dirH = if (dirCaption != null) DIR_FLAG_H + 6f + dirCaption.height else 0f
                     val contentH = maxOf(textH, dirH)
                     val boxH = innerPadY * 2f + contentH
-                    val rect = RectF(MARGIN_X, y, A4_WIDTH - MARGIN_X, y + boxH)
+                    val rect = RectF(cardLeft, y, A4_WIDTH - MARGIN_X, y + boxH)
+
+                    // Скобка слева: запись относится к транспорту из карточки выше
+                    if (isPart) {
+                        val bracketX = MARGIN_X + 11f
+                        val bracketMidY = y + boxH / 2f
+                        val cornerR = 8f
+                        val bracketPath = Path().apply {
+                            moveTo(bracketX, y - 12f)
+                            lineTo(bracketX, bracketMidY - cornerR)
+                            quadraticBezierTo(bracketX, bracketMidY, bracketX + cornerR, bracketMidY)
+                            lineTo(cardLeft, bracketMidY)
+                        }
+                        strokePaint.color = accent
+                        strokePaint.alpha = 165
+                        strokePaint.strokeWidth = 2.6f
+                        strokePaint.strokeCap = Paint.Cap.ROUND
+                        canvas.drawPath(bracketPath, strokePaint)
+                        strokePaint.alpha = 255
+                        strokePaint.strokeCap = Paint.Cap.BUTT
+                    }
 
                     fillPaint.color = cardBg
                     canvas.drawRoundRect(rect, 12f, 12f, fillPaint)
@@ -637,7 +674,7 @@ object ShiftReportGenerator {
                     canvas.drawRoundRect(rect, 12f, 12f, strokePaint)
 
                     canvas.save()
-                    canvas.translate(MARGIN_X + innerPadX, y + innerPadY + (contentH - textH) / 2f)
+                    canvas.translate(cardLeft + innerPadX, y + innerPadY + (contentH - textH) / 2f)
                     if (tl != null) {
                         tl.draw(canvas)
                         if (nl != null) {

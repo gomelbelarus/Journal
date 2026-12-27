@@ -153,21 +153,21 @@ object ShiftReportGenerator {
         val iconRes: Int,
     )
 
-    // Цвета шапок разделов (по требованию): экспорт — тёмный хаки,
-    // РБ — глубокий голубой, фасовка — лимонный
-    private val KHAKI_BG = Color.parseColor("#BDB76B")
+    // Цвета шапок разделов — приглушённая палитра одной lightness/saturation:
+    // экспорт — мягкий хаки, РБ — пыльно-голубой, фасовка — лимонный, склад калия — глиняный
+    private val KHAKI_BG = Color.parseColor("#CCC899")
     private val DEEP_SKY_BG = Color.parseColor("#8FB6D6")
     private val LEMON_BG = Color.parseColor("#FFFACD")
-    private val RUST_BG = Color.parseColor("#A9502F")
+    private val CLAY_BG = Color.parseColor("#CDAA98")
     private val GRAY_BG = Color.parseColor("#E3E7EC")
     private val GRAY_FG = Color.parseColor("#1F2937")
-    private val WHITE_FG = Color.parseColor("#FFFFFF")
+    private val BLACK_FG = Color.parseColor("#000000")
 
     private val SECTION_STYLES = mapOf(
-        "export" to SectionStyle(KHAKI_BG, GRAY_FG, R.drawable.ic_export),
-        "local_rb" to SectionStyle(DEEP_SKY_BG, GRAY_FG, R.drawable.ic_local_rb),
-        "packing_sites" to SectionStyle(LEMON_BG, GRAY_FG, R.drawable.ic_packing),
-        "potash_warehouse" to SectionStyle(RUST_BG, WHITE_FG, R.drawable.ic_warehouse),
+        "export" to SectionStyle(KHAKI_BG, BLACK_FG, R.drawable.ic_export),
+        "local_rb" to SectionStyle(DEEP_SKY_BG, BLACK_FG, R.drawable.ic_local_rb),
+        "packing_sites" to SectionStyle(LEMON_BG, BLACK_FG, R.drawable.ic_packing),
+        "potash_warehouse" to SectionStyle(CLAY_BG, BLACK_FG, R.drawable.ic_warehouse),
         "other_transfers" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_transfer),
         "tare" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_tare),
         "note" to SectionStyle(GRAY_BG, GRAY_FG, R.drawable.ic_text),

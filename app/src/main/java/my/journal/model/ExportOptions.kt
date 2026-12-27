@@ -42,11 +42,8 @@ object ExportOptions {
         "Дорога Кирпичного",
     )
 
-    /**
-     * Места складирования для раздела «ФАСОВКА НА ПЛОЩАДКИ»:
-     * как places, но без «процесс» и без «рампа склада» — она только для отгрузок.
-     */
-    val storagePlaces: List<String> = places.filterNot { it == "процесс" || it == "рампа склада" }
+    /** Места складирования для раздела «ФАСОВКА НА ПЛОЩАДКИ» (как places, но без «процесс»). */
+    val storagePlaces: List<String> = places.filterNot { it == "процесс" }
 
     val packaging: List<String> = listOf(
         "1 траф",

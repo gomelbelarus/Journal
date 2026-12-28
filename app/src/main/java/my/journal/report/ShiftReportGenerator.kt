@@ -11,8 +11,11 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
+import android.text.Spannable
+import android.text.SpannableString
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.style.StyleSpan
 import androidx.core.content.FileProvider
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -184,6 +187,18 @@ object ShiftReportGenerator {
 
     /** Кэш QR-кода (генерируется один раз за запуск). */
     private val qrCache = mutableMapOf<String, Bitmap>()
+
+    /**
+     * «конечный остаток: 1403,07 т» в строке склада хлористого калия — жирным шрифтом.
+     */
+    private fun boldClosingBalance(line: String): CharSequence {
+        val key = "конечный остаток"
+        val index = line.lastIndexOf(key)
+        if (index < 0) return line
+        return SpannableString(line).apply {
+            setSpan(StyleSpan(Typeface.BOLD), index, line.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
 
     private fun qrBitmap(content: String, sizePx: Int): Bitmap? {
         qrCache[content]?.let { return it }
@@ -442,11 +457,12 @@ object ShiftReportGenerator {
                 .build()
 
         // Подгоняем размер шрифта так, чтобы строка гарантированно уложилась в одну
-        fun makeFittedLayout(text: String, paint: TextPaint, width: Int, minSize: Float = 11f): StaticLayout {
+        fun makeFittedLayout(text: CharSequence, paint: TextPaint, width: Int, minSize: Float = 11f): StaticLayout {
             val p = TextPaint(paint)
             var size = paint.textSize
             p.textSize = size
-            while (size > minSize && p.measureText(text) > width.toFloat()) {
+            // 3.5% запаса: жирные вставки (StyleSpan) чуть шире, чем измеряет Paint
+            while (size > minSize && p.measureText(text, 0, text.length) > width.toFloat() * 0.965f) {
                 size -= 0.5f
                 p.textSize = size
             }
@@ -482,7 +498,7 @@ object ShiftReportGenerator {
                 var boxH = innerPadY * 2f
                 block.lines.forEachIndexed { index, line ->
                     if (index > 0) boxH += 6f
-                    boxH += makeFittedLayout(line, potashNotePaint, textW).height
+                    boxH += makeFittedLayout(boldClosingBalance(line), potashNotePaint, textW).height
                 }
                 neededHeight += boxH + 12f
             } else if (list.isEmpty()) {
@@ -594,7 +610,7 @@ object ShiftReportGenerator {
                 var boxH = innerPadY * 2f
                 val layouts = block.lines.mapIndexed { index, line ->
                     if (index > 0) boxH += 6f
-                    val layout = makeFittedLayout(line, potashNotePaint, textW)
+                    val layout = makeFittedLayout(boldClosingBalance(line), potashNotePaint, textW)
                     boxH += layout.height
                     layout
                 }

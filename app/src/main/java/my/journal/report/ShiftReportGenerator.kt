@@ -753,12 +753,20 @@ object ShiftReportGenerator {
             canvas.drawBitmap(qr, A4_WIDTH - MARGIN_X - QR_SIZE, footerY + 14f, null)
         }
 
-        // Сохранение в cacheDir/reports/
+        // Отчёт пишется только во внутреннюю папку кэша приложения:
+        // в память телефона, MediaStore и DCIM приложение ничего не сохраняет
         val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
-        // Очищаем старые временные файлы, оставляя последние 5
+        // .nomedia — чтобы галерея и системный сканер медиа не индексировали служебную папку
+        runCatching { File(reportsDir, ".nomedia").createNewFile() }
+        // Чистим кэш: файлы старше 10 минут удаляем, свежих держим не больше трёх
+        val reportCutoff = System.currentTimeMillis() - 10L * 60L * 1000L
         reportsDir.listFiles()
+            ?.filter { it.name.endsWith(".png") }
+            ?.forEach { if (it.lastModified() < reportCutoff) it.delete() }
+        reportsDir.listFiles()
+            ?.filter { it.name.endsWith(".png") }
             ?.sortedByDescending { it.lastModified() }
-            ?.drop(5)
+            ?.drop(3)
             ?.forEach { it.delete() }
 
         val outFile = File(reportsDir, "journal-report-${System.currentTimeMillis()}.png")

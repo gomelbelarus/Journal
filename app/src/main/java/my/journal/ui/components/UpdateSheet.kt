@@ -3,7 +3,6 @@ package my.journal.ui.components
 import android.animation.ValueAnimator
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -227,24 +226,25 @@ private fun UpdateSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         sheetMaxWidth = 640.dp,
-        dragHandle = {
-            if (!downloading) BottomSheetDefaults.DragHandle() else Spacer(Modifier.height(24.dp))
-        },
+        dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
+        // Окно обновления одного размера во всех состояниях: смена заголовка, чейнджлога,
+        // загрузки и кнопок не меняет ни высоту, ни положение шторки
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = (config.screenHeightDp * 0.86f).dp)
-                .animateContentSize(tween(420))
+                .height(sheetContentHeight(config))
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             when (val s = state) {
-                is UpdateState.Available -> {
+                is UpdateState.Available -> Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
                     Column(
                         modifier = Modifier
-                            .weight(1f, fill = false)
+                            .weight(1f)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -354,7 +354,10 @@ private fun UpdateSheet(
                     }
                 }
 
-                is UpdateState.Downloading -> {
+                is UpdateState.Downloading -> Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
                     SheetTitle("ЗАГРУЗКА ОБНОВЛЕНИЯ…", "${stringResource(R.string.app_name)} ${s.info.version}")
                     UpdateCard {
                         val fraction = if (s.total > 0) (s.read.toFloat() / s.total).coerceIn(0f, 1f) else null
@@ -393,6 +396,7 @@ private fun UpdateSheet(
                             )
                         }
                     }
+                    Spacer(Modifier.weight(1f))
                     OutlinedButton(
                         onClick = onCancel,
                         modifier = Modifier
@@ -404,8 +408,12 @@ private fun UpdateSheet(
                     }
                 }
 
-                is UpdateState.Ready -> {
+                is UpdateState.Ready -> Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
                     SheetTitle("ОБНОВЛЕНИЕ ЗАГРУЖЕНО", "${stringResource(R.string.app_name)} ${s.info.version}")
+                    Spacer(Modifier.weight(1f))
                     Button(
                         onClick = onInstall,
                         modifier = Modifier
@@ -426,13 +434,17 @@ private fun UpdateSheet(
                     }
                 }
 
-                is UpdateState.DownloadError -> {
+                is UpdateState.DownloadError -> Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
                     SheetTitle("НЕ УДАЛОСЬ СКАЧАТЬ ОБНОВЛЕНИЕ", null)
                     SecondaryText(
                         text = "Проверьте подключение и повторите загрузку. Если файл повреждён, не совпадает SHA-256 или подпись, установка не предлагается.",
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                     )
+                    Spacer(Modifier.weight(1f))
                     Button(
                         onClick = onDownload,
                         modifier = Modifier
@@ -458,6 +470,10 @@ private fun UpdateSheet(
         }
     }
 }
+
+/** Высота содержимого окна обновления: одна и та же во всех состояниях. */
+private fun sheetContentHeight(config: android.content.res.Configuration): Dp =
+    (config.screenHeightDp * 0.62f).dp.coerceIn(400.dp, 700.dp)
 
 /**
  * Модальное окно «ЖУРНАЛ ОБНОВЛЕНИЙ» — отображает историю релизов из GitHub Releases

@@ -2,6 +2,8 @@ package my.journal.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -18,7 +20,8 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 
 /**
- * Обёртка над Material Dialog с плавным появлением и исчезновением (fade + scale).
+ * Обёртка над Material Dialog с плавным появлением и исчезновением:
+ * мягкое проявление, лёгкий «наплыв» снизу и рост из 94% до 100%.
  * Вызывайте переданный `dismiss()` для закрытия с анимацией выхода.
  */
 @Composable
@@ -34,7 +37,10 @@ fun AnimatedDialog(
     LaunchedEffect(Unit) {
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing),
+            animationSpec = spring(
+                dampingRatio = 0.82f,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
         )
     }
 
@@ -55,12 +61,14 @@ fun AnimatedDialog(
         properties = properties,
     ) {
         val t = progress.value
-        val scale = 0.92f + 0.08f * t
+        val scale = 0.94f + 0.06f * t
         Box(
             modifier = Modifier.graphicsLayer {
                 alpha = t
                 scaleX = scale
                 scaleY = scale
+                // Лёгкий наплыв снизу вверх — диалог «приезжает», а не возникает
+                translationY = (1f - t) * 28f
             },
         ) {
             content(::dismissAnimated)

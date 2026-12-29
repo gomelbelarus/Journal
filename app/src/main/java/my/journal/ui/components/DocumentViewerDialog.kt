@@ -2,6 +2,9 @@ package my.journal.ui.components
 
 import android.content.Intent
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +73,21 @@ fun DocumentViewerDialog(
     }
     var scale by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+
+    // Снимок появляется плавно: проявляется и чуть «наплывает» из меньшего размера
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(bitmap) {
+        if (bitmap != null) {
+            appear.snapTo(0f)
+            appear.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessLow,
+                ),
+            )
+        }
+    }
 
     AnimatedDialog(
         onDismissRequest = onDismiss,
@@ -159,10 +178,12 @@ fun DocumentViewerDialog(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
+                                    // Жест масштабирования + плавное появление снимка
+                                    scaleX = scale * (0.94f + 0.06f * appear.value)
+                                    scaleY = scale * (0.94f + 0.06f * appear.value)
                                     translationX = offset.x
                                     translationY = offset.y
+                                    alpha = appear.value
                                 },
                         )
                     } else {

@@ -18,6 +18,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -79,10 +80,15 @@ import kotlin.math.sin
 
 private val SmoothOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
+/** Количество страниц Highlight при первом запуске. */
+private const val HIGHLIGHT_PAGES = 4
+
 /**
- * Двухстраничный динамический Highlight при первом запуске (без текстовых описаний):
+ * Четырёхстраничный динамический Highlight при первом запуске (без текстовых описаний):
  *  - Страница 1: живая анимация создания записи «ОТГРУЗКА НА ЭКСПОРТ»
- *  - Страница 2: живая анимация работы кнопки «ПОДЕЛИТЬСЯ» (формирование PNG + меню отправки)
+ *  - Страница 2: живая анимация круглой кнопки «поделиться» с блеском (PNG + меню отправки)
+ *  - Страница 3: живая анимация прикрепления фото документа к записи и просмотра из карточки
+ *  - Страница 4: живая анимация раздела «АНАЛИТИКА» (карточки статистики за месяц/год)
  */
 @Composable
 fun HighlightOverlay(
@@ -144,14 +150,14 @@ fun HighlightOverlay(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        HighlightDots(page = page, total = 2)
+                        HighlightDots(page = page, total = HIGHLIGHT_PAGES)
                         Spacer(modifier = Modifier.height(s.dp(24f)))
                         HighlightActionButton(
-                            label = if (page == 0) "ДАЛЕЕ" else "ГОТОВО",
+                            label = if (page < HIGHLIGHT_PAGES - 1) "ДАЛЕЕ" else "ГОТОВО",
                             onClick = {
-                                if (page == 0) {
+                                if (page < HIGHLIGHT_PAGES - 1) {
                                     haptics.tap()
-                                    page = 1
+                                    page += 1
                                 } else {
                                     haptics.confirm()
                                     onFinish()
@@ -167,7 +173,7 @@ fun HighlightOverlay(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Spacer(modifier = Modifier.height(s.dp(6f)))
-                    HighlightDots(page = page, total = 2)
+                    HighlightDots(page = page, total = HIGHLIGHT_PAGES)
                     Spacer(modifier = Modifier.height(s.dp(18f)))
 
                     Box(
@@ -187,11 +193,11 @@ fun HighlightOverlay(
 
                     Spacer(modifier = Modifier.height(s.dp(18f)))
                     HighlightActionButton(
-                        label = if (page == 0) "ДАЛЕЕ" else "ГОТОВО",
+                        label = if (page < HIGHLIGHT_PAGES - 1) "ДАЛЕЕ" else "ГОТОВО",
                         onClick = {
-                            if (page == 0) {
+                            if (page < HIGHLIGHT_PAGES - 1) {
                                 haptics.tap()
-                                page = 1
+                                page += 1
                             } else {
                                 haptics.confirm()
                                 onFinish()
@@ -299,10 +305,11 @@ private fun HighlightStage(
                 },
                 label = "highlight_page",
             ) { target ->
-                if (target == 0) {
-                    ExportCreationDemo(modifier = Modifier.fillMaxSize())
-                } else {
-                    ShareReportDemo(modifier = Modifier.fillMaxSize())
+                when (target) {
+                    0 -> ExportCreationDemo(modifier = Modifier.fillMaxSize())
+                    1 -> ShareReportDemo(modifier = Modifier.fillMaxSize())
+                    2 -> DocumentDemo(modifier = Modifier.fillMaxSize())
+                    else -> AnalyticsDemo(modifier = Modifier.fillMaxSize())
                 }
             }
 
@@ -1448,6 +1455,650 @@ private fun ShareGlyphIcon(variant: Int, tint: Color, modifier: Modifier = Modif
                         center = Offset(w * (0.5f + i * 0.26f), h * 0.5f),
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Страница 3 — прикрепление фото документа (ТТН) к записи и просмотр из карточки.
+ * Фото живёт только внутри приложения и не попадает в PNG-отчёт.
+ */
+@Composable
+private fun DocumentDemo(modifier: Modifier = Modifier) {
+    val infinite = rememberInfiniteTransition(label = "document_demo")
+    val t by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "document_t",
+    )
+    val cs = MaterialTheme.colorScheme
+    val fadeCycle = (1f - easeOut(t, 0.95f, 1f)) * easeOut(t, 0f, 0.04f)
+
+    val dialogOpen = easeOut(t, 0.02f, 0.10f) * (1f - easeOut(t, 0.44f, 0.50f))
+    val addTap = pulseDip(t, 0.18f, 0.045f)
+    val addGlow = if (t < 0.22f) (0.4f + 0.6f * sin(t * 26f)) else 0f
+    val pickerOpen = easeOut(t, 0.22f, 0.30f) * (1f - easeOut(t, 0.40f, 0.45f))
+    val thumbTap = pulseDip(t, 0.36f, 0.05f)
+    val thumbIn = easeOut(t, 0.30f, 0.36f) * (1f - easeOut(t, 0.38f, 0.42f))
+    val docAttached = easeOut(t, 0.36f, 0.42f)
+    val listView = easeOut(t, 0.50f, 0.56f)
+    val cardTap = pulseDip(t, 0.62f, 0.04f)
+    val viewerOpen = easeOut(t, 0.64f, 0.70f) * (1f - easeOut(t, 0.88f, 0.94f))
+    val shareTap = pulseDip(t, 0.80f, 0.04f)
+    val shareSheet = easeOut(t, 0.82f, 0.88f) * (1f - easeOut(t, 0.93f, 0.97f))
+
+    BoxWithConstraints(
+        modifier = modifier
+            .alpha(fadeCycle)
+            .background(cs.background),
+    ) {
+        val w = maxWidth.value
+        val h = maxHeight.value
+        val pad = (w * 0.055f).dp
+
+        // Мини-главный экран под диалогом
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha((1f - listView).coerceIn(0f, 1f))
+                .padding(horizontal = pad, vertical = (h * 0.06f).dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy((h * 0.02f).dp)) {
+                MiniHeaderBar()
+                MiniShiftPill()
+                MiniTrafficBar()
+            }
+        }
+
+        // Диалог новой записи с кнопкой документа справа сверху
+        if (dialogOpen > 0.01f) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = (w * 0.035f).dp)
+                    .alpha(dialogOpen)
+                    .scale(lerpF(0.94f, 1f, dialogOpen)),
+                shape = RoundedCornerShape(16.dp),
+                color = cs.surfaceContainerLow,
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width((w * 0.30f).dp)
+                                .height(18.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(cs.surfaceContainerHigh),
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        // Кнопка «добавить документ» — справа сверху, круглая контурная
+                        Box(
+                            modifier = Modifier
+                                .size((w * 0.105f).dp)
+                                .scale(1f - addTap * 0.16f)
+                                .clip(CircleShape)
+                                .background(cs.surface)
+                                .border(
+                                    width = (1f + addGlow * 1.4f).dp,
+                                    color = cs.primary.copy(alpha = 0.45f + addGlow * 0.5f),
+                                    shape = CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            androidx.compose.material3.Icon(
+                                painter = painterResource(
+                                    if (docAttached > 0.5f) R.drawable.ic_document else R.drawable.ic_document_add,
+                                ),
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size((w * 0.062f).dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height((h * 0.014f).dp))
+                    repeat(3) { i ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(if (i == 1) 0.72f else 0.94f)
+                                .height(13.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(cs.surfaceContainerHigh.copy(alpha = 0.9f)),
+                        )
+                        Spacer(modifier = Modifier.height((h * 0.010f).dp))
+                    }
+                    Spacer(modifier = Modifier.height((h * 0.008f).dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(26.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(cs.primary.copy(alpha = 0.85f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width((w * 0.26f).dp)
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(cs.onPrimary.copy(alpha = 0.85f)),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Системный выбор фото: сетка миниатюр
+        if (pickerOpen > 0.01f) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .alpha(pickerOpen),
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                color = cs.surfaceContainerHigh,
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(34.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(cs.onSurface.copy(alpha = 0.2f)),
+                    )
+                    Spacer(modifier = Modifier.height((h * 0.016f).dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repeat(3) { i ->
+                            val isDoc = i == 0
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height((h * 0.16f).dp)
+                                    .scale(if (isDoc) 1f - thumbTap * 0.10f else 1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isDoc) cs.surface else cs.surfaceContainerLow)
+                                    .border(
+                                        width = if (isDoc) (1f + thumbIn * 1.6f).dp else 1.dp,
+                                        color = if (isDoc) cs.primary.copy(alpha = 0.5f + thumbIn * 0.5f) else cs.outlineVariant,
+                                        shape = RoundedCornerShape(8.dp),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isDoc) MiniDocumentPhoto(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(6.dp),
+                                ) else Box(
+                                    modifier = Modifier
+                                        .fillMaxSize(0.55f)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(cs.outlineVariant.copy(alpha = 0.5f)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Карточка записи: документ прикреплён, тап открывает просмотр
+        if (listView > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha((listView * (1f - viewerOpen)).coerceIn(0f, 1f))
+                    .padding(horizontal = pad, vertical = (h * 0.07f).dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy((h * 0.016f).dp)) {
+                    MiniHeaderBar()
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .scale(1f - cardTap * 0.03f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = cs.surfaceContainerLow,
+                        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Box(
+                                    modifier = Modifier
+                                        .width((w * 0.5f).dp)
+                                        .height(9.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(cs.onSurface.copy(alpha = 0.55f)),
+                                )
+                                Spacer(modifier = Modifier.height(5.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width((w * 0.34f).dp)
+                                        .height(7.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(cs.onSurfaceVariant.copy(alpha = 0.5f)),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size((w * 0.085f).dp)
+                                    .scale(if (cardTap > 0f) 1f + cardTap * 0.12f else 1f)
+                                    .clip(CircleShape)
+                                    .background(cs.primary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                androidx.compose.material3.Icon(
+                                    painter = painterResource(R.drawable.ic_document),
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size((w * 0.05f).dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Полноэкранный просмотр документа с кнопкой «поделиться»
+        if (viewerOpen > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(viewerOpen)
+                    .background(cs.surfaceContainerLowest),
+            ) {
+                MiniDocumentPhoto(
+                    modifier = Modifier
+                        .fillMaxWidth(0.82f)
+                        .fillMaxHeight(0.68f)
+                        .align(Alignment.Center),
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size((w * 0.098f).dp)
+                            .scale(if (shareTap > 0f) 1f - shareTap * 0.18f else 1f)
+                            .clip(CircleShape)
+                            .background(cs.primary.copy(alpha = 0.12f + shareTap * 0.25f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            painter = painterResource(R.drawable.ic_share),
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size((w * 0.055f).dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size((w * 0.098f).dp)
+                            .clip(CircleShape)
+                            .background(cs.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size((w * 0.05f).dp),
+                        )
+                    }
+                }
+                // Меню мессенджеров после нажатия «поделиться»
+                if (shareSheet > 0.01f) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth(0.9f)
+                            .padding(bottom = 10.dp)
+                            .alpha(shareSheet),
+                        shape = RoundedCornerShape(16.dp),
+                        color = cs.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            repeat(4) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height((h * 0.055f).dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(cs.surface),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Миниатюра фотографии документа (ТТН): белый лист с типографскими строками. */
+@Composable
+private fun MiniDocumentPhoto(
+    modifier: Modifier = Modifier,
+    rows: Int = 7,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(6.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.8f)),
+        shadowElevation = 2.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 7.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.62f)
+                    .height(5.dp)
+                    .background(Color(0xFF33404F).copy(alpha = 0.8f)),
+            )
+            Spacer(modifier = Modifier.height(1.dp))
+            repeat(rows) { i ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(if (i % 3 == 2) 0.72f else 0.96f)
+                        .height(2.5.dp)
+                        .background(Color(0xFF5B6675).copy(alpha = 0.65f)),
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.4f)
+                    .height(2.5.dp)
+                    .background(Color(0xFF5B6675).copy(alpha = 0.5f)),
+            )
+        }
+    }
+}
+
+/**
+ * Страница 4 — раздел «АНАЛИТИКА»: карточки статистики появляются сверху вниз,
+ * переключатель «ЗА МЕСЯЦ / ЗА ГОД».
+ */
+@Composable
+private fun AnalyticsDemo(modifier: Modifier = Modifier) {
+    val infinite = rememberInfiniteTransition(label = "analytics_demo")
+    val t by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 8200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "analytics_t",
+    )
+    val cs = MaterialTheme.colorScheme
+    val fadeCycle = (1f - easeOut(t, 0.96f, 1f)) * easeOut(t, 0f, 0.04f)
+
+    val homeTap = pulseDip(t, 0.10f, 0.04f)
+    val screenIn = easeOut(t, 0.13f, 0.20f)
+    val yearTap = pulseDip(t, 0.46f, 0.035f)
+    val toggleToYear = easeOut(t, 0.47f, 0.53f)
+    val toggleToMonth = easeOut(t, 0.78f, 0.84f)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .alpha(fadeCycle)
+            .background(cs.background),
+    ) {
+        val w = maxWidth.value
+        val h = maxHeight.value
+        val pad = (w * 0.055f).dp
+
+        // Главный экран: внизу «НАСТРОЙКИ» и «АНАЛИТИКА», сверху справа круглая кнопка-поделиться
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha((1f - screenIn).coerceIn(0f, 1f))
+                .padding(horizontal = pad, vertical = (h * 0.06f).dp),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .width((w * 0.42f).dp)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(cs.onBackground.copy(alpha = 0.75f)),
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .size((w * 0.11f).dp)
+                            .clip(CircleShape)
+                            .border(1.dp, cs.primary.copy(alpha = 0.5f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            painter = painterResource(R.drawable.ic_share),
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size((w * 0.058f).dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height((h * 0.075f).dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(cs.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width((w * 0.26f).dp)
+                                .height(8.dp)
+                                .background(cs.onSurfaceVariant.copy(alpha = 0.6f)),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height((h * 0.075f).dp)
+                            .scale(1f - homeTap * 0.05f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(cs.primary.copy(alpha = 0.16f + homeTap * 0.3f))
+                            .border(1.dp, cs.primary.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Icon(
+                                painter = painterResource(R.drawable.ic_analytics),
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size((w * 0.055f).dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width((w * 0.20f).dp)
+                                    .height(8.dp)
+                                    .background(cs.primary.copy(alpha = 0.85f)),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Экран аналитики
+        if (screenIn > 0.01f) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(screenIn)
+                    .padding(horizontal = pad, vertical = (h * 0.055f).dp),
+                verticalArrangement = Arrangement.spacedBy((h * 0.012f).dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .width((w * 0.44f).dp)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(cs.onBackground.copy(alpha = 0.8f)),
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .size((w * 0.085f).dp)
+                            .clip(CircleShape)
+                            .background(cs.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size((w * 0.042f).dp),
+                        )
+                    }
+                }
+
+                // Переключатель периода
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(cs.surfaceContainerHigh)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(20.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(cs.primary.copy(alpha = (1f - toggleToYear).coerceIn(0f, 1f))),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(20.dp)
+                            .scale(1f - yearTap * 0.06f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(cs.primary.copy(alpha = toggleToYear.coerceIn(0f, 1f))),
+                    )
+                }
+
+                // Карточки статистики появляются сверху вниз
+                val revealBase = if (toggleToYear > 0.5f) 0.54f else 0.20f
+                val cardShift = toggleToYear.coerceIn(0f, 1f) * 0.02f - toggleToMonth.coerceIn(0f, 1f) * 0.02f
+                repeat(4) { index ->
+                    val appear = easeOut(t, revealBase + index * 0.05f + cardShift, revealBase + 0.06f + index * 0.05f + cardShift)
+                    AnalyticsMiniCard(
+                        appear = appear,
+                        accent = listOf(
+                            Color(0xFF8A8455),
+                            Color(0xFF6C8FA6),
+                            Color(0xFFB3AE6B),
+                            Color(0xFFAD8B79),
+                        )[index],
+                        rows = 3 - (index % 2),
+                        width = w,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsMiniCard(
+    appear: Float,
+    accent: Color,
+    rows: Int,
+    width: Float,
+) {
+    val cs = MaterialTheme.colorScheme
+    if (appear <= 0.01f) {
+        Spacer(modifier = Modifier.height(0.dp))
+        return
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(appear)
+            .graphicsLayer { translationY = (1f - appear) * -18f },
+        shape = RoundedCornerShape(12.dp),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size((width * 0.022f).dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Box(
+                    modifier = Modifier
+                        .width((width * 0.30f).dp)
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(cs.onSurface.copy(alpha = 0.6f)),
+                )
+            }
+            repeat(rows) { i ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .width((width * (0.16f + 0.05f * i)).dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(cs.onSurfaceVariant.copy(alpha = 0.45f)),
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .width((width * 0.10f).dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(accent.copy(alpha = 0.75f)),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(appear * (0.9f - i * 0.18f))
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(accent.copy(alpha = 0.55f)),
+                )
             }
         }
     }

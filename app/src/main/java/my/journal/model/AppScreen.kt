@@ -13,6 +13,7 @@ sealed interface AppScreen {
     data object OtherTransfers : AppScreen
     data object Tare : AppScreen
     data object Archive : AppScreen
+    data object Analytics : AppScreen
     data object Settings : AppScreen
 }
 

@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -50,7 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import my.journal.R
+import my.journal.data.DocumentStore
 import my.journal.model.ExportDirections
 import my.journal.model.ExportOptions
 import my.journal.ui.theme.LocalUiScale
@@ -242,11 +251,12 @@ fun parseExportRecord(title: String, note: String): ExportRecordFields {
 @Composable
 fun ExportRecordDialog(
     onDismiss: () -> Unit,
-    onConfirm: (title: String, note: String, direction: String?) -> Unit,
+    onConfirm: (title: String, note: String, direction: String?, document: String?) -> Unit,
     initial: ExportRecordFields? = null,
     isEdit: Boolean = false,
     showDirection: Boolean = false,
     initialDirection: String? = null,
+    initialDocument: String? = null,
 ) {
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
@@ -260,6 +270,27 @@ fun ExportRecordDialog(
     var transportUnitsRaw by remember { mutableStateOf(initial?.transportUnits.orEmpty()) }
     var quantityRaw by remember { mutableStateOf(initial?.quantity.orEmpty()) }
     var direction by remember { mutableStateOf(initialDirection) }
+    // Фото документа (ТТН и т.п.): имя файла во внутренней папке приложения
+    var document by remember { mutableStateOf(initialDocument) }
+    var documentViewerOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val documentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) { DocumentStore.saveFromUri(context, uri) }
+                if (saved != null) {
+                    val previous = document
+                    document = saved
+                    if (previous != null && previous != saved) {
+                        withContext(Dispatchers.IO) { DocumentStore.delete(context, previous) }
+                    }
+                }
+            }
+        }
+    }
     // Хранит последнее автоматически подставленное значение (единиц × 69),
     // чтобы никогда не перезаписывать введённое пользователем вручную число.
     var lastAutoQty by remember { mutableStateOf<String?>(null) }
@@ -312,7 +343,7 @@ fun ExportRecordDialog(
         val qtyLabel = "($qtyDisplay ${declineTonnes(qtyDisplay)})"
         val title = "${product!!}, $transportDisplay, $qtyLabel, ${place!!}"
         val note = "${color!!}, ${packaging!!}".uppercase(RU_LOCALE)
-        onConfirm(title, note, direction)
+        onConfirm(title, note, direction, document)
     }
 
     AnimatedDialog(
@@ -354,16 +385,32 @@ fun ExportRecordDialog(
                         }
                     }
 
-                    // Направление отгрузки — выпадающее меню справа от «+»
-                    if (showDirection) {
-                        LabeledDropdownButton(
-                            label = "направление",
-                            selected = direction,
-                            options = ExportDirections.shorts,
-                            onSelect = { direction = it },
-                            modifier = Modifier
-                                .width(s.dp(132f))
-                                .align(Alignment.CenterEnd),
+                    // Справа от «+»: направление (для экспорта) и кнопка документа
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
+                    ) {
+                        if (showDirection) {
+                            LabeledDropdownButton(
+                                label = "направление",
+                                selected = direction,
+                                options = ExportDirections.shorts,
+                                onSelect = { direction = it },
+                                modifier = Modifier.width(s.dp(132f)),
+                            )
+                        }
+                        DocumentButton(
+                            hasDocument = document != null,
+                            onClick = {
+                                if (document != null) {
+                                    documentViewerOpen = true
+                                } else {
+                                    documentPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    )
+                                }
+                            },
                         )
                     }
                 }
@@ -616,6 +663,15 @@ fun ExportRecordDialog(
                 }
             }
         }
+    }
+
+    // Просмотр прикреплённого документа (только внутри приложения)
+    val viewerDocument = document
+    if (documentViewerOpen && viewerDocument != null) {
+        DocumentViewerDialog(
+            documentName = viewerDocument,
+            onDismiss = { documentViewerOpen = false },
+        )
     }
 }
 

@@ -320,6 +320,16 @@ object ShiftReportGenerator {
         sharePngFile(context, file, "Архив журнала · $dateShift")
     }
 
+    /**
+     * Все исходные записи архивного снимка, включая склад хлористого калия —
+     * используется разделом «АНАЛИТИКА» для подсчёта статистики.
+     */
+    internal fun archiveRawRecords(entry: JournalRecord): List<JournalRecord> = when {
+        entry.sectionKey == RecordsStore.SHIFT_SNAPSHOT_KEY && entry.payloadJson.isNotBlank() ->
+            decodePayload(entry.payloadJson)
+        else -> listOf(entry)
+    }
+
     private fun decodePayload(rawJson: String): List<JournalRecord> {
         val out = mutableListOf<JournalRecord>()
         runCatching {

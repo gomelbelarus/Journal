@@ -1,0 +1,246 @@
+package my.journal.ui.components
+
+import android.content.Intent
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import my.journal.R
+import my.journal.data.DocumentStore
+import my.journal.ui.theme.LocalUiScale
+
+/**
+ * Просмотр фотографии документа из записи: картинка на весь экран,
+ * кнопка «поделиться» (иконка без текста) и закрытие.
+ * В PNG-отчёт документ не попадает — он живёт только внутри приложения.
+ */
+@Composable
+fun DocumentViewerDialog(
+    documentName: String,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val haptics = rememberHaptics()
+    val s = LocalUiScale.current
+
+    val bitmap = remember(documentName) {
+        runCatching {
+            BitmapFactory.decodeFile(DocumentStore.fileFor(context, documentName).absolutePath)
+        }.getOrNull()
+    }
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+
+    AnimatedDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) { dismiss ->
+        Surface(
+            shape = RoundedCornerShape(s.dp(22f)),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = s.dp(8f))
+                .widthIn(max = 900.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = s.dp(14f), end = s.dp(6f), top = s.dp(8f), bottom = s.dp(4f)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "ДОКУМЕНТ",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // «Поделиться» — только иконка, без текста
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            runCatching {
+                                val uri = DocumentStore.shareUri(context, documentName)
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/jpeg"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    clipData = android.content.ClipData.newRawUri("Документ", uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(
+                                    Intent.createChooser(intent, "Поделиться документом"),
+                                )
+                            }
+                        },
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_share),
+                            contentDescription = "Поделиться документом",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(s.dp(22f)),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            dismiss()
+                        },
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = "Закрыть",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(s.dp(20f)),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = s.dp(220f), max = s.dp(620f))
+                        .background(Color.Black.copy(alpha = 0.92f))
+                        .clip(RoundedCornerShape(s.dp(14f)))
+                        .pointerInput(Unit) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                scale = (scale * zoom).coerceIn(1f, 5f)
+                                offset = if (scale <= 1f) Offset.Zero else offset + pan
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "Фото документа",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationX = offset.x
+                                    translationY = offset.y
+                                },
+                        )
+                    } else {
+                        Text(
+                            text = "Документ не найден",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.8f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(s.dp(6f)))
+
+                Text(
+                    text = "Только для просмотра в приложении — в PNG-отчёт не попадает",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = s.dp(10f)),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Кнопка «ДОБАВИТЬ ДОКУМЕНТ» в шапке окна записи: иконка камеры/фото с плюсом.
+ */
+@Composable
+fun DocumentButton(
+    hasDocument: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalUiScale.current
+    val haptics = rememberHaptics()
+    Surface(
+        shape = CircleShape,
+        color = if (hasDocument) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        },
+        border = BorderStroke(
+            1.dp,
+            if (hasDocument) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
+        modifier = modifier.size(s.dp(40f)),
+    ) {
+        IconButton(
+            onClick = {
+                haptics.tap()
+                onClick()
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Icon(
+                painter = painterResource(
+                    if (hasDocument) R.drawable.ic_document else R.drawable.ic_document_add,
+                ),
+                contentDescription = if (hasDocument) {
+                    "Документ прикреплён — открыть"
+                } else {
+                    "Добавить документ"
+                },
+                tint = if (hasDocument) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(s.dp(20f)),
+            )
+        }
+    }
+}

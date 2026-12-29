@@ -24,15 +24,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import my.journal.data.AppPreferences
+import my.journal.data.DocumentStore
 import my.journal.data.RecordsStore
 import my.journal.data.ThemeMode
 import my.journal.model.AppScreen
 import my.journal.model.ShiftSchedule
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import my.journal.model.sectionMetaFor
 import my.journal.report.ShiftReportGenerator
 import my.journal.ui.components.HighlightOverlay
 import my.journal.ui.components.UpdateSheetHost
 import my.journal.ui.components.rememberHaptics
+import my.journal.ui.screens.AnalyticsScreen
 import my.journal.ui.screens.ArchiveScreen
 import my.journal.ui.screens.HomeScreen
 import my.journal.ui.screens.SectionRecordsScreen
@@ -82,6 +86,17 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> systemDark
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
+            }
+
+            // Чистка документов, на которые больше не ссылается ни одна запись журнала или архива
+            LaunchedEffect(Unit) {
+                withContext(Dispatchers.IO) {
+                    val referenced = buildString {
+                        recordsStore.records.forEach { append(it.payloadJson) }
+                        recordsStore.archive.forEach { append(it.payloadJson) }
+                    }
+                    DocumentStore.pruneUnused(this@MainActivity, referenced)
+                }
             }
 
             LaunchedEffect(isDark) {
@@ -146,6 +161,11 @@ class MainActivity : ComponentActivity() {
                             store = recordsStore,
                             onNavigate = ::navigateTo,
                             onShare = { shareApp() },
+                        )
+
+                        AppScreen.Analytics -> AnalyticsScreen(
+                            store = recordsStore,
+                            onBack = ::navigateBack,
                         )
 
                         AppScreen.Archive -> ArchiveScreen(

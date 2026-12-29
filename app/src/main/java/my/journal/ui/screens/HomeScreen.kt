@@ -34,6 +34,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,7 +45,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -215,6 +229,8 @@ private fun PortraitPhoneLayout(
                     }
                     UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
                 }
+                Spacer(modifier = Modifier.width(s.dp(8f)))
+                ShareIconButton(onClick = onShare)
             }
             Spacer(modifier = Modifier.height(if (isShort) 2.dp else 4.dp))
             AutoScaledText(
@@ -328,6 +344,8 @@ private fun LandscapeOrTabletLayout(
                         }
                         UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
                     }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    ShareIconButton(onClick = onShare)
                 }
                 Spacer(modifier = Modifier.height(if (isCompactHeight) 2.dp else 4.dp))
                 AutoScaledText(
@@ -565,13 +583,79 @@ private fun ButtonsStack(
                 modifier = Modifier.weight(1f),
             )
             SecondaryActionButton(
-                text = stringResource(R.string.btn_share),
+                text = stringResource(R.string.btn_analytics),
                 height = buttonHeight,
                 onClick = {
                     haptics.tap()
-                    onShare()
+                    onNavigate(AppScreen.Analytics)
                 },
                 modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/**
+ * Круглая контурная кнопка «поделиться» в правом верхнем углу главного экрана.
+ * По кнопке периодически пробегает блик (анимация блеска).
+ */
+@Composable
+private fun ShareIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalUiScale.current
+    val haptics = rememberHaptics()
+    val shimmerTransition = rememberInfiniteTransition(label = "share_shimmer")
+    val shimmer by shimmerTransition.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "share_shimmer_progress",
+    )
+
+    OutlinedIconButton(
+        onClick = {
+            haptics.tap()
+            onClick()
+        },
+        shape = CircleShape,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        modifier = modifier.size(s.dp(40f)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_share),
+                contentDescription = "Поделиться отчётом",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(s.dp(19f)),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        val w = size.width
+                        val startX = shimmer * w * 2f - w
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.38f),
+                                    Color.Transparent,
+                                ),
+                                start = Offset(startX, 0f),
+                                end = Offset(startX + w * 0.8f, size.height),
+                            ),
+                        )
+                    },
             )
         }
     }

@@ -15,6 +15,7 @@
     <string name="btn_archive">АРХИВ ЖУРНАЛОВ</string>
     <string name="btn_settings">НАСТРОЙКИ</string>
     <string name="btn_share">ПОДЕЛИТЬСЯ</string>
+    <string name="btn_analytics">АНАЛИТИКА</string>
 
     <!-- Кнопки разделов -->
     <string name="btn_add_record">ДОБАВИТЬ ЗАПИСЬ</string>

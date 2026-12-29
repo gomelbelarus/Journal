@@ -89,8 +89,8 @@ import my.journal.R
 import my.journal.data.JournalRecord
 import my.journal.data.RecordsStore
 import my.journal.model.AppScreen
-import my.journal.model.ExportDirections
 import my.journal.model.ExportDisplay
+import my.journal.model.ExportPayload
 import my.journal.model.SectionMeta
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.TransportPartBracket
@@ -463,9 +463,9 @@ fun SectionRecordsScreen(
                     showAddDialog = false
                 },
                 showDirection = meta.screen == AppScreen.Export,
-                onConfirm = { title, note, direction ->
+                onConfirm = { title, note, direction, document ->
                     haptics.confirm()
-                    store.add(meta.key, title, note, ExportDirections.payloadJson(direction))
+                    store.add(meta.key, title, note, ExportPayload.build(direction, document))
                     nowMs = System.currentTimeMillis()
                     showAddDialog = false
                 },
@@ -564,18 +564,19 @@ fun SectionRecordsScreen(
                 initial = parseExportRecord(recordToEdit.title, recordToEdit.note),
                 isEdit = true,
                 showDirection = meta.screen == AppScreen.Export,
-                initialDirection = ExportDirections.fromPayload(recordToEdit.payloadJson)?.short,
+                initialDirection = ExportPayload.direction(recordToEdit.payloadJson)?.short,
+                initialDocument = ExportPayload.document(recordToEdit.payloadJson),
                 onDismiss = {
                     haptics.tap()
                     editingRecord = null
                 },
-                onConfirm = { title, note, direction ->
+                onConfirm = { title, note, direction, document ->
                     haptics.confirm()
                     store.update(
                         recordToEdit.id,
                         title,
                         note,
-                        ExportDirections.payloadJson(direction),
+                        ExportPayload.build(direction, document),
                     )
                     nowMs = System.currentTimeMillis()
                     editingRecord = null
@@ -908,7 +909,10 @@ private fun SwipeableRecordCard(
                 .clickable(onClick = onEdit),
         ) {
             val direction = remember(record.payloadJson) {
-                ExportDirections.fromPayload(record.payloadJson)
+                ExportPayload.direction(record.payloadJson)
+            }
+            val hasDocument = remember(record.payloadJson) {
+                ExportPayload.document(record.payloadJson) != null
             }
             Row(
                 modifier = Modifier
@@ -957,6 +961,18 @@ private fun SwipeableRecordCard(
                     )
                 }
             }
+
+                // Прикреплённый документ — маленькая иконка справа в карточке
+                if (hasDocument) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_document),
+                        contentDescription = "Есть документ",
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                        modifier = Modifier
+                            .padding(start = s.dp(6f))
+                            .size(s.dp(13f)),
+                    )
+                }
 
                 // Направление отгрузки — жирным шрифтом справа в карточке
                 if (direction != null) {

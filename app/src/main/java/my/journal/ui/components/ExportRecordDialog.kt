@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import android.widget.Toast
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -289,6 +290,12 @@ fun ExportRecordDialog(
                     if (previous != null && previous != saved) {
                         withContext(Dispatchers.IO) { DocumentStore.delete(context, previous) }
                     }
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Не удалось прочитать это фото. Попробуйте выбрать другое или сохранить его как JPEG",
+                        Toast.LENGTH_LONG,
+                    ).show()
                 }
             }
         }

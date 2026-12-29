@@ -3,7 +3,9 @@ package my.journal.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
+import android.os.Build
 import android.media.ExifInterface
 import android.net.Uri
 import androidx.core.content.FileProvider
@@ -39,32 +41,75 @@ object DocumentStore {
         return fileFor(context, name).isFile
     }
 
-    /** Сохраняет выбранное изображение и возвращает имя файла (null — если не получилось). */
+    /**
+     * Сохраняет выбранное изображение и возвращает имя файла (null — если не получилось).
+     *
+     * Источник может быть любым, что даёт системный выбор фото: HEIC/HEIF (iPhone),
+     * PNG, JPEG, WebP, GIF, BMP. На выходе всегда один и тот же формат — WebP
+     * с потерями, длинная сторона не больше 2048 px.
+     *
+     * Порядок декодирования: сначала ImageDecoder (сам разворачивает снимок по EXIF/HEIF
+     * и надёжно читает HEIC, в том числе 10-битный HDR), затем BitmapFactory с ручным
+     * поворотом по EXIF — на случай форматов, которые ImageDecoder не принял.
+     */
     fun saveFromUri(context: Context, uri: Uri): String? = runCatching {
-        val resolver = context.contentResolver
+        val bitmap = decodeBitmap(context, uri, MAX_SIDE) ?: return null
+        val scaled = scaleToMaxSide(bitmap, MAX_SIDE)
 
+        val name = "doc_${System.currentTimeMillis()}_${(1000..9999).random()}.$EXTENSION"
+        val target = fileFor(context, name)
+        val written = runCatching {
+            FileOutputStream(target).use { out ->
+                scaled.compress(Bitmap.CompressFormat.WEBP_LOSSY, WEBP_QUALITY, out)
+            }
+        }.getOrDefault(false)
+        if (scaled !== bitmap) scaled.recycle()
+
+        if (!written || target.length() <= 0L) {
+            runCatching { target.delete() }
+            return null
+        }
+        name
+    }.getOrNull()
+
+    /** Декодирует выбранное изображение в ARGB-битмап, уменьшая его по дороге. */
+    private fun decodeBitmap(context: Context, uri: Uri, maxSide: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val modern = runCatching {
+                val source = ImageDecoder.createSource(context.contentResolver, uri)
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    // Программный битмап нужен для сжатия в WebP (аппаратный не сжимается)
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.isMutableRequired = false
+                    decoder.memorySizePolicy = ImageDecoder.MEMORY_POLICY_LOW_RAM
+                    val longest = maxOf(info.size.width, info.size.height)
+                    if (longest > maxSide) {
+                        val ratio = maxSide.toFloat() / longest.toFloat()
+                        decoder.setTargetSize(
+                            (info.size.width * ratio).toInt().coerceAtLeast(1),
+                            (info.size.height * ratio).toInt().coerceAtLeast(1),
+                        )
+                    }
+                }
+            }.getOrNull()
+            if (modern != null) return modern
+        }
+
+        // Запасной путь: BitmapFactory + поворот по EXIF
+        val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
 
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
         val decoded = resolver.openInputStream(uri)
             ?.use { BitmapFactory.decodeStream(it, null, options) }
             ?: return null
-
-        val scaled = scaleToMaxSide(decoded, MAX_SIDE)
-        val oriented = applyExifRotation(context, uri, scaled)
-
-        val name = "doc_${System.currentTimeMillis()}_${(1000..9999).random()}.$EXTENSION"
-        val target = fileFor(context, name)
-        FileOutputStream(target).use { out ->
-            oriented.compress(Bitmap.CompressFormat.WEBP_LOSSY, WEBP_QUALITY, out)
-        }
-        name
-    }.getOrNull()
+        return applyExifRotation(context, uri, decoded)
+    }
 
     /** content:// ссылка для «Поделиться» (файл при этом остаётся приватным). */
     fun shareUri(context: Context, name: String): Uri =

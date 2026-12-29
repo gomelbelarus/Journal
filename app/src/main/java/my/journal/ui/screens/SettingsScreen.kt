@@ -84,6 +84,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Отметка времени для имени файла резервной копии. */
+private fun backupStamp(): String =
+    SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
@@ -101,19 +105,20 @@ fun SettingsScreen(
     var showGuide by remember { mutableStateOf(false) }
 
     val createBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
+        contract = ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        // В архив попадают и журналы, и фотографии документов
         val ok = runCatching {
-            val payload = store.exportBackupJson()
+            val zip = store.exportBackupZip(context, backupStamp()) ?: error("Zip is null")
             context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(payload.toByteArray(Charsets.UTF_8))
+                zip.inputStream().use { inp -> inp.copyTo(out) }
                 out.flush()
             } ?: error("OutputStream is null")
         }.isSuccess
         Toast.makeText(
             context,
-            if (ok) "Резервная копия сохранена" else "Не удалось сохранить резервную копию",
+            if (ok) "Резервная копия сохранена (журналы и документы)" else "Не удалось сохранить резервную копию",
             Toast.LENGTH_SHORT,
         ).show()
     }
@@ -123,10 +128,10 @@ fun SettingsScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val result = runCatching {
-            val raw = context.contentResolver.openInputStream(uri)?.use { inp ->
-                inp.bufferedReader(Charsets.UTF_8).readText()
+            val bytes = context.contentResolver.openInputStream(uri)?.use { inp ->
+                inp.readBytes()
             } ?: return@runCatching null
-            store.importBackupJson(raw)
+            store.importBackup(context, bytes)
         }.getOrNull()
         val msg = if (result != null) {
             "Восстановлено: журналов ${result.first}, записей ${result.second}"
@@ -274,7 +279,7 @@ fun SettingsScreen(
                 }
 
                 // Резервное копирование журналов (проверка обновлений выполняется только автоматически)
-                SettingsCard(title = "Резервное копирование журналов") {
+                SettingsCard(title = "Резервное копирование журналов и документов") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
@@ -282,8 +287,7 @@ fun SettingsScreen(
                         FilledTonalButton(
                             onClick = {
                                 haptics.tap()
-                                val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
-                                createBackupLauncher.launch("journal-backup-$stamp.json")
+                                createBackupLauncher.launch("journal-backup-${backupStamp()}.zip")
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -302,7 +306,9 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = {
                                 haptics.tap()
-                                restoreBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                restoreBackupLauncher.launch(
+                                    arrayOf("application/zip", "application/json", "application/octet-stream", "*/*"),
+                                )
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -319,6 +325,14 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    // Копия — ZIP: журналы в JSON плюс фотографии документов
+                    Text(
+                        text = "Файл .zip: журналы и фотографии документов. Храните копию в защищённом месте — " +
+                            "внутри есть снимки накладных.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = s.dp(2f), vertical = s.dp(2f)),
+                    )
                 }
 
                 // Разработчик: сведения о приложении и авторе

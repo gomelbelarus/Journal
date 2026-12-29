@@ -18,14 +18,17 @@ import java.io.FileOutputStream
  *  - не удаляются при чистке кэша и переживают перенос записи в архив;
  *  - не попадают в PNG-отчёт — документ открывается только внутри приложения.
  *
- * При сохранении фото сжимается до 2048 px по длинной стороне (JPEG, качество 88):
- * размер падает в разы, а текст на накладной остаётся читаемым.
+ * При сохранении фото сжимается до 2048 px по длинной стороне и кодируется в WebP
+ * (сжатие с потерями, качество 88): файл на треть легче JPEG того же визуального
+ * качества, а текст на накладной остаётся читаемым. Старые файлы .jpg тоже читаются.
  */
 object DocumentStore {
 
     private const val DIR_NAME = "documents"
     private const val MAX_SIDE = 2048
-    private const val JPEG_QUALITY = 88
+    private const val WEBP_QUALITY = 88
+    private const val EXTENSION = "webp"
+    private val DOC_NAME_REGEX = Regex("\"doc\"\\s*:\\s*\"([^\"]+)\"")
 
     fun directory(context: Context): File = File(context.filesDir, DIR_NAME).apply { mkdirs() }
 
@@ -55,10 +58,10 @@ object DocumentStore {
         val scaled = scaleToMaxSide(decoded, MAX_SIDE)
         val oriented = applyExifRotation(context, uri, scaled)
 
-        val name = "doc_${System.currentTimeMillis()}_${(1000..9999).random()}.jpg"
+        val name = "doc_${System.currentTimeMillis()}_${(1000..9999).random()}.$EXTENSION"
         val target = fileFor(context, name)
         FileOutputStream(target).use { out ->
-            oriented.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+            oriented.compress(Bitmap.CompressFormat.WEBP_LOSSY, WEBP_QUALITY, out)
         }
         name
     }.getOrNull()
@@ -66,6 +69,25 @@ object DocumentStore {
     /** content:// ссылка для «Поделиться» (файл при этом остаётся приватным). */
     fun shareUri(context: Context, name: String): Uri =
         FileProvider.getUriForFile(context, "${context.packageName}.share", fileFor(context, name))
+
+    /** MIME-тип документа — по расширению файла (новые фото в WebP, старые в JPEG). */
+    fun mimeOf(name: String): String =
+        when (name.substringAfterLast('.', "").lowercase()) {
+            "webp" -> "image/webp"
+            "png" -> "image/png"
+            else -> "image/jpeg"
+        }
+
+    /** Имена документов, на которые ссылается текст payload'ов (записи и архивные журналы). */
+    fun namesInPayload(text: String): List<String> =
+        DOC_NAME_REGEX.findAll(text).map { it.groupValues[1] }.distinct().toList()
+
+    /** Копирует документ из внешнего потока (импорт резервной копии). */
+    fun writeFrom(context: Context, name: String, input: java.io.InputStream): Boolean = runCatching {
+        val target = fileFor(context, name.substringAfterLast('/'))
+        FileOutputStream(target).use { out -> input.copyTo(out) }
+        true
+    }.getOrDefault(false)
 
     fun delete(context: Context, name: String?) {
         if (name.isNullOrBlank()) return

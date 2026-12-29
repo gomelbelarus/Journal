@@ -104,7 +104,7 @@ fun DocumentViewerDialog(
                             runCatching {
                                 val uri = DocumentStore.shareUri(context, documentName)
                                 val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "image/jpeg"
+                                    type = DocumentStore.mimeOf(documentName)
                                     putExtra(Intent.EXTRA_STREAM, uri)
                                     clipData = android.content.ClipData.newRawUri("Документ", uri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

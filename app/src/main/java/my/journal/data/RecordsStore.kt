@@ -1,6 +1,13 @@
 package my.journal.data
 
 import android.content.Context
+import java.io.BufferedOutputStream
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import my.journal.model.ShiftInfo
 import my.journal.model.ShiftSchedule
 import androidx.compose.runtime.mutableStateListOf
@@ -263,6 +270,68 @@ class RecordsStore(context: Context) {
         return root.toString(2)
     }
 
+    /** Имена фото документов, на которые ссылаются активные записи и архив. */
+    private fun referencedDocumentNames(): List<String> {
+        val payloadText = buildString {
+            _records.forEach { append(it.payloadJson) }
+            _archive.forEach { append(it.payloadJson) }
+        }
+        return DocumentStore.namesInPayload(payloadText)
+    }
+
+    /**
+     * Собирает резервную копию в ZIP: `journal-backup.json` + папка `documents`
+     * с фотографиями документов. Файл кладётся в кэш и оттуда отдаётся пользователю.
+     */
+    fun exportBackupZip(context: Context, stamp: String): File? = runCatching {
+        val dir = File(context.cacheDir, "backups").apply { mkdirs() }
+        val file = File(dir, "journal-backup-$stamp.zip")
+        ZipOutputStream(BufferedOutputStream(FileOutputStream(file))).use { zip ->
+            zip.putNextEntry(ZipEntry(BACKUP_JSON_ENTRY))
+            zip.write(exportBackupJson().toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            for (name in referencedDocumentNames()) {
+                val source = DocumentStore.fileFor(context, name)
+                if (!source.isFile) continue
+                zip.putNextEntry(ZipEntry("documents/$name"))
+                source.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        file
+    }.getOrNull()
+
+    /**
+     * Восстанавливает журналы из ZIP-копии (JSON-копии старых версий тоже принимаются):
+     * данные читаются из `journal-backup.json`, документы распаковываются в приватную папку.
+     */
+    fun importBackup(context: Context, bytes: ByteArray): Pair<Int, Int>? {
+        val isZip = bytes.size > 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+        if (!isZip) {
+            return importBackupJson(bytes.toString(Charsets.UTF_8))
+        }
+        return runCatching {
+            var payload: String? = null
+            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val entryName = entry.name
+                    when {
+                        entryName.endsWith(BACKUP_JSON_ENTRY) ->
+                            payload = zip.readBytes().toString(Charsets.UTF_8)
+                        entryName.startsWith("documents/") && !entry.isDirectory -> {
+                            val name = entryName.substringAfter("documents/")
+                            if (name.isNotBlank()) DocumentStore.writeFrom(context, name, zip)
+                        }
+                    }
+                    zip.closeEntry()
+                }
+            }
+            val json = payload ?: return null
+            importBackupJson(json) ?: return null
+        }.getOrNull()
+    }
+
     /**
      * Восстанавливает журналы и активные записи из JSON-файла резервной копии.
      * Возвращает пару (число журналов в архиве, число активных записей) или null при ошибке формата.
@@ -440,6 +509,7 @@ class RecordsStore(context: Context) {
     }
 
     companion object {
+        private const val BACKUP_JSON_ENTRY = "journal-backup.json"
         private const val PREFS_NAME = "journal_records"
         private const val KEY_RECORDS = "records_json"
         private const val KEY_ARCHIVE = "archive_json"

@@ -9,6 +9,8 @@
   </picture>
 </a>
 
+**Текущая версия — 1.3** · [Скачать Journal-1.3.apk](https://github.com/gomelbelarus/Journal/releases/download/v1.3/Journal-1.3.apk) · Android 12+
+
 ## Внешний вид
 
 Демонстрационные макеты версии 1.3. Изображения показывают пример интерфейса и не являются снимками экрана устройства.

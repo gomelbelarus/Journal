@@ -20,15 +20,16 @@ import java.io.FileOutputStream
  *  - не удаляются при чистке кэша и переживают перенос записи в архив;
  *  - не попадают в PNG-отчёт — документ открывается только внутри приложения.
  *
- * При сохранении фото сжимается до 2048 px по длинной стороне и кодируется в WebP
- * (сжатие с потерями, качество 88): файл на треть легче JPEG того же визуального
- * качества, а текст на накладной остаётся читаемым. Старые файлы .jpg тоже читаются.
+ * При сохранении фото сжимается до 3072 px по длинной стороне и кодируется в WebP
+ * (сжатие с потерями, качество 90). 3072 px — это ~10 px на миллиметр листа A4, поэтому
+ * при увеличении в просмотрщике читаются даже мелкие цифры накладной. Файл при этом
+ * втрое легче исходного JPEG. Старые файлы .jpg тоже читаются.
  */
 object DocumentStore {
 
     private const val DIR_NAME = "documents"
-    private const val MAX_SIDE = 2048
-    private const val WEBP_QUALITY = 88
+    private const val MAX_SIDE = 3072
+    private const val WEBP_QUALITY = 90
     private const val EXTENSION = "webp"
     private val DOC_NAME_REGEX = Regex("\"doc\"\\s*:\\s*\"([^\"]+)\"")
 
@@ -176,14 +177,23 @@ object DocumentStore {
             }
         }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
 
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return bitmap
         }
-        if (degrees == 0f) return bitmap
-        val matrix = Matrix().apply { postRotate(degrees) }
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 }

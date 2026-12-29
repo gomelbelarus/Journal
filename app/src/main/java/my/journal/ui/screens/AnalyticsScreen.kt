@@ -71,6 +71,7 @@ import my.journal.analytics.AnalyticsPeriod
 import my.journal.analytics.AnalyticsRow
 import my.journal.analytics.AnalyticsSort
 import my.journal.analytics.ShiftAnalytics
+import my.journal.analytics.RecordDetail
 import my.journal.analytics.ShiftBrief
 import my.journal.analytics.SummaryMetric
 import my.journal.data.RecordsStore
@@ -750,36 +751,74 @@ private fun SummaryCard(data: AnalyticsData, period: AnalyticsPeriod) {
     }
 }
 
+/** Строка сводки: по нажатию раскрывает записи, из которых сложился показатель. */
 @Composable
 private fun SummaryMetricRow(metric: SummaryMetric, trigger: Any?, delayMs: Int) {
     val s = LocalUiScale.current
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val cs = MaterialTheme.colorScheme
+    val accent = Color(metric.accent)
+    val hasRecords = metric.records.isNotEmpty()
+    var open by remember(metric.label) { mutableStateOf(false) }
+    val chevron by animateFloatAsState(
+        targetValue = if (open) 90f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "summary_row_chevron",
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(s.dp(8f)))
+            .clickable(enabled = hasRecords) { open = !open },
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = metric.label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = cs.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = metric.value,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = cs.onSurface,
             )
+            if (hasRecords) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = if (open) "Свернуть" else "Показать записи",
+                    tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .padding(start = s.dp(4f))
+                        .size(s.dp(13f))
+                        .rotate(chevron),
+                )
+            }
         }
         Spacer(modifier = Modifier.height(s.dp(3f)))
         FillingBar(
             target = metric.progress,
-            accent = Color(metric.accent),
+            accent = accent,
             trigger = trigger,
             delayMs = delayMs,
         )
+
+        AnimatedVisibility(
+            visible = open,
+            enter = expandVertically(tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
+            exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
+        ) {
+            RecordDetailsList(records = metric.records, accent = accent)
+        }
     }
 }
 
-/** Карточка статистики с полосами, которые заполняются при появлении на экране. */
+/**
+ * Карточка статистики: заголовок складывается/раскрывается, а каждая строка
+ * (например «Грузия») раскрывается в список записей, из которых сложился показатель.
+ */
 @Composable
 private fun AnalyticsCardView(
     card: AnalyticsCard,
@@ -788,9 +827,16 @@ private fun AnalyticsCardView(
 ) {
     val s = LocalUiScale.current
     val cs = MaterialTheme.colorScheme
+    var expanded by remember(card.key) { mutableStateOf(true) }
+    val chevron by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "card_chevron",
+    )
+
     Surface(
         shape = RoundedCornerShape(s.dp(if (compact) 14f else 18f)),
-        color = if (compact) cs.surfaceContainerLow else cs.surfaceContainerLow,
+        color = cs.surfaceContainerLow,
         border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -800,7 +846,13 @@ private fun AnalyticsCardView(
                 .padding(s.dp(if (compact) 10f else 12f)),
             verticalArrangement = Arrangement.spacedBy(s.dp(7f)),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(s.dp(10f)))
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
                     modifier = Modifier
                         .size(s.dp(10f))
@@ -822,19 +874,40 @@ private fun AnalyticsCardView(
                         color = cs.onSurfaceVariant,
                     )
                 }
-            }
-            card.rows.forEachIndexed { index, row ->
-                AnalyticsRowView(
-                    row = row,
-                    accent = Color(card.accent),
-                    delayMs = if (animateOnAppear) index * 70 else 0,
-                    shine = index == 0,
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = if (expanded) "Свернуть" else "Раскрыть",
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(s.dp(16f))
+                        .rotate(chevron),
                 )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(tween(280, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
+                exit = shrinkVertically(tween(220, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(s.dp(7f)),
+                ) {
+                    card.rows.forEachIndexed { index, row ->
+                        AnalyticsRowView(
+                            row = row,
+                            accent = Color(card.accent),
+                            delayMs = if (animateOnAppear) index * 70 else 0,
+                            shine = index == 0,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+/** Строка показателя: по нажатию раскрывает записи, из которых она сложилась. */
 @Composable
 private fun AnalyticsRowView(
     row: AnalyticsRow,
@@ -843,27 +916,52 @@ private fun AnalyticsRowView(
     shine: Boolean,
 ) {
     val s = LocalUiScale.current
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val cs = MaterialTheme.colorScheme
+    val hasRecords = row.records.isNotEmpty()
+    var open by remember(row.label) { mutableStateOf(false) }
+    val chevron by animateFloatAsState(
+        targetValue = if (open) 90f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "row_chevron",
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(s.dp(8f)))
+            .clickable(enabled = hasRecords) { open = !open },
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = row.label,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = cs.onSurface,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = row.value,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = cs.onSurface,
             )
+            if (hasRecords) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = if (open) "Свернуть" else "Показать записи",
+                    tint = cs.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .padding(start = s.dp(4f))
+                        .size(s.dp(13f))
+                        .rotate(chevron),
+                )
+            }
         }
         if (row.detail.isNotEmpty()) {
             Text(
                 text = row.detail,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = cs.onSurfaceVariant,
             )
         }
         Spacer(modifier = Modifier.height(s.dp(3f)))
@@ -873,5 +971,95 @@ private fun AnalyticsRowView(
             delayMs = delayMs,
             shine = shine,
         )
+
+        AnimatedVisibility(
+            visible = open,
+            enter = expandVertically(tween(260, easing = FastOutSlowInEasing)) + fadeIn(tween(200)),
+            exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
+        ) {
+            RecordDetailsList(records = row.records, accent = accent)
+        }
+    }
+}
+
+/** Список записей, из которых сложился показатель: появляются по очереди. */
+@Composable
+private fun RecordDetailsList(records: List<RecordDetail>, accent: Color) {
+    val s = LocalUiScale.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = s.dp(4f)),
+        verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
+    ) {
+        records.forEachIndexed { index, record ->
+            var visible by remember(record.stampMs, record.title) { mutableStateOf(false) }
+            LaunchedEffect(record.stampMs, record.title) {
+                delay((index * 45L).coerceAtMost(360L))
+                visible = true
+            }
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(260, easing = FastOutSlowInEasing)) { -it / 4 },
+            ) {
+                RecordDetailCard(record = record, accent = accent)
+            }
+        }
+    }
+}
+
+/** Полные подробности одной записи: дата, смена, направление, текст записи и примечание. */
+@Composable
+private fun RecordDetailCard(record: RecordDetail, accent: Color) {
+    val s = LocalUiScale.current
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(s.dp(12f)),
+        color = cs.surfaceContainerHigh,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = s.dp(10f), vertical = s.dp(8f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(3f)),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = record.badge,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.width(s.dp(6f)))
+                Text(
+                    text = buildString {
+                        append(record.dateLabel)
+                        if (record.shiftTitle.isNotBlank()) append(" · ${record.shiftTitle}")
+                        if (record.direction != null) append(" · ${record.direction}")
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                text = record.title,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+            )
+            if (record.note.isNotBlank()) {
+                Text(
+                    text = record.note,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
     }
 }

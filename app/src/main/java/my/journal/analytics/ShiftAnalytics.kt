@@ -28,8 +28,8 @@ enum class AnalyticsFilter(val label: String) {
 
 /** Порядок карточек со сменами. */
 enum class AnalyticsSort(val label: String) {
-    DATE_DESC("ПО ДАТЕ ↓"),
     DATE_ASC("ПО ДАТЕ ↑"),
+    DATE_DESC("ПО ДАТЕ ↓"),
     TONNES_DESC("ПО ТОННАМ ↓"),
     NAME_ASC("ПО НАЗВАНИЮ"),
 }

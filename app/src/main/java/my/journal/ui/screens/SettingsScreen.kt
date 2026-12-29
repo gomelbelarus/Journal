@@ -327,8 +327,7 @@ fun SettingsScreen(
                     }
                     // Копия — ZIP: журналы в JSON плюс фотографии документов
                     Text(
-                        text = "Файл .zip: журналы и фотографии документов. Храните копию в защищённом месте — " +
-                            "внутри есть снимки накладных.",
+                        text = "Файл .zip: журналы и фотографии документов. Храните копию в защищённом месте.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = s.dp(2f), vertical = s.dp(2f)),

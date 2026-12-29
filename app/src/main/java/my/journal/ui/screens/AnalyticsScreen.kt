@@ -79,8 +79,9 @@ import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
 
 /** Задержка между появлением соседних карточек при открытии раздела. */
-private const val REVEAL_STEP_MS = 70L
-private const val REVEAL_MAX_MS = 900L
+private const val REVEAL_STEP_MS = 60L
+/** Сколько первых карточек выстраивается «лесенкой»; остальные видны сразу. */
+private const val REVEAL_STAGGER_ITEMS = 4
 
 /**
  * Аналитика за месяц или год.
@@ -101,9 +102,11 @@ fun AnalyticsScreen(
 
     var period by remember { mutableStateOf(AnalyticsPeriod.MONTH) }
     var filter by remember { mutableStateOf(AnalyticsFilter.ALL) }
-    var sort by remember { mutableStateOf(AnalyticsSort.DATE_DESC) }
+    var sort by remember { mutableStateOf(AnalyticsSort.DATE_ASC) }
     var sortMenuOpen by remember { mutableStateOf(false) }
     var expandedShift by remember { mutableStateOf<String?>(null) }
+    // Какие карточки уже показались: при прокрутке вверх-вниз они не анимируются заново
+    val revealedKeys = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
 
     val archive = store.archive
     val data = remember(archive, period, filter, sort) {
@@ -115,8 +118,11 @@ fun AnalyticsScreen(
         )
     }
 
-    // Смена периода и фильтра — карточки раскрываем заново и анимации запускаются с нуля
-    LaunchedEffect(period, filter, sort) { expandedShift = null }
+    // Смена периода и фильтра — карточки раскрываем заново, показ анимаций начинается с нуля
+    LaunchedEffect(period, filter, sort) {
+        expandedShift = null
+        revealedKeys.clear()
+    }
 
     androidx.compose.material3.Scaffold(
         topBar = {
@@ -204,7 +210,7 @@ fun AnalyticsScreen(
             var revealIndex = 0
 
             item(key = "period") {
-                RevealCard(index = revealIndex++) {
+                RevealCard(key = "period", index = revealIndex++, revealed = revealedKeys) {
                     PeriodSwitcher(
                         period = period,
                         onPeriodChange = {
@@ -215,7 +221,7 @@ fun AnalyticsScreen(
                 }
             }
             item(key = "filters") {
-                RevealCard(index = revealIndex++) {
+                RevealCard(key = "filters", index = revealIndex++, revealed = revealedKeys) {
                     FilterChips(
                         selected = filter,
                         onSelect = {
@@ -230,7 +236,11 @@ fun AnalyticsScreen(
             data.shifts.forEach { shift ->
                 val index = revealIndex++
                 item(key = "shift_${shift.key}") {
-                    RevealCard(index = index) {
+                    RevealCard(
+                        key = "shift_${shift.key}",
+                        index = index,
+                        revealed = revealedKeys,
+                    ) {
                         ShiftCard(
                             shift = shift,
                             expanded = expandedShift == shift.key,
@@ -245,14 +255,14 @@ fun AnalyticsScreen(
 
             if (data.shifts.isEmpty() && data.cards.isEmpty()) {
                 item(key = "empty") {
-                    RevealCard(index = 0) { EmptyState() }
+                    RevealCard(key = "empty", index = 0, revealed = revealedKeys) { EmptyState() }
                 }
             }
 
             // 2. Статистика за весь период — ниже карточек смен
             if (data.cards.isNotEmpty() || data.shifts.isNotEmpty()) {
                 item(key = "period_header") {
-                    RevealCard(index = revealIndex++) {
+                    RevealCard(key = "period_header", index = revealIndex++, revealed = revealedKeys) {
                         SectionHeader(
                             title = "Статистика за период",
                             subtitle = data.periodLabel.lowercase(),
@@ -260,14 +270,18 @@ fun AnalyticsScreen(
                     }
                 }
                 item(key = "summary") {
-                    RevealCard(index = revealIndex++) {
+                    RevealCard(key = "summary", index = revealIndex++, revealed = revealedKeys) {
                         SummaryCard(data = data, period = period)
                     }
                 }
                 data.cards.forEach { card ->
                     val index = revealIndex++
                     item(key = "card_${card.key}") {
-                        RevealCard(index = index) {
+                        RevealCard(
+                            key = "card_${card.key}",
+                            index = index,
+                            revealed = revealedKeys,
+                        ) {
                             AnalyticsCardView(card = card, animateOnAppear = true)
                         }
                     }
@@ -277,21 +291,37 @@ fun AnalyticsScreen(
     }
 }
 
-/** Поочерёдное появление карточек сверху вниз. */
+/**
+ * Появление карточки сверху вниз.
+ *
+ * «Лесенка» работает только для первых карточек раздела — дальше содержимое видно сразу,
+ * без ожидания. Карточка, которая уже показывалась, при повторной прокрутке не анимируется.
+ */
 @Composable
 private fun RevealCard(
+    key: String,
     index: Int,
+    revealed: MutableMap<String, Boolean>,
     content: @Composable () -> Unit,
 ) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay((index * REVEAL_STEP_MS).coerceAtMost(REVEAL_MAX_MS))
+    val alreadyRevealed = revealed[key] == true
+    var visible by remember(key) { mutableStateOf(alreadyRevealed) }
+
+    LaunchedEffect(key) {
+        if (alreadyRevealed) {
+            visible = true
+            return@LaunchedEffect
+        }
+        val stagger = if (index < REVEAL_STAGGER_ITEMS) index * REVEAL_STEP_MS else 0
+        if (stagger > 0) delay(stagger.toLong())
         visible = true
+        revealed[key] = true
     }
+
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(320, easing = FastOutSlowInEasing)) +
-            slideInVertically(tween(420, easing = FastOutSlowInEasing)) { -it / 5 },
+        enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+            slideInVertically(tween(320, easing = FastOutSlowInEasing)) { -it / 6 },
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             content()

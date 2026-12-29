@@ -414,7 +414,7 @@ object ShiftAnalytics {
         fun metrics(): List<SummaryMetric> {
             val maxTonnes = maxOf(exportTonnes, rbTonnes, packingTonnes, 1.0)
             val maxPotash = maxOf(potashIncome, potashOutgoing, 1.0)
-            val maxTare = maxOf(tareByMarking.values.sumOf { it.first }.toDouble(), 1.0)
+            val maxTare = maxOf(tareByMarking.values.sumOf { it.closing }.toDouble(), 1.0)
             return listOf(
                 SummaryMetric(
                     label = "ЭКСПОРТ",

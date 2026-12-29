@@ -463,6 +463,7 @@ fun SectionRecordsScreen(
                     showAddDialog = false
                 },
                 showDirection = meta.screen == AppScreen.Export,
+                showDocument = meta.screen == AppScreen.LocalRb,
                 onConfirm = { title, note, direction, document ->
                     haptics.confirm()
                     store.add(meta.key, title, note, ExportPayload.build(direction, document))
@@ -564,6 +565,7 @@ fun SectionRecordsScreen(
                 initial = parseExportRecord(recordToEdit.title, recordToEdit.note),
                 isEdit = true,
                 showDirection = meta.screen == AppScreen.Export,
+                showDocument = meta.screen == AppScreen.LocalRb,
                 initialDirection = ExportPayload.direction(recordToEdit.payloadJson)?.short,
                 initialDocument = ExportPayload.document(recordToEdit.payloadJson),
                 onDismiss = {

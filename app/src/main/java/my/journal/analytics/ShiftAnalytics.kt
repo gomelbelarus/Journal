@@ -10,6 +10,7 @@ import my.journal.ui.components.parsePackingRecord
 import my.journal.ui.components.parsePotashRecord
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 /** Период аналитики: месяц или год. */
@@ -25,7 +26,7 @@ enum class AnalyticsFilter(val label: String) {
     POTASH("КАЛИЙ"),
 }
 
-/** Сортировка карточек аналитики. */
+/** Порядок карточек со сменами. */
 enum class AnalyticsSort(val label: String) {
     DATE_DESC("ПО ДАТЕ ↓"),
     DATE_ASC("ПО ДАТЕ ↑"),
@@ -33,7 +34,7 @@ enum class AnalyticsSort(val label: String) {
     NAME_ASC("ПО НАЗВАНИЮ"),
 }
 
-/** Строка статистики: название, число, дополнительная подпись. */
+/** Строка статистики: название, значение, пояснение и доля для полосы. */
 data class AnalyticsRow(
     val label: String,
     val value: String,
@@ -41,7 +42,7 @@ data class AnalyticsRow(
     val progress: Float = 0f,
 )
 
-/** Карточка аналитики (одна группа показателей). */
+/** Карточка статистики (группа показателей). */
 data class AnalyticsCard(
     val key: String,
     val title: String,
@@ -50,34 +51,48 @@ data class AnalyticsCard(
     val accent: Long,
 )
 
-/** Смена в периоде: дата, смена, тонны и число записей. */
-data class ShiftAnalyticsRow(
+/** Показатель сводки: подпись, значение, доля полосы и текст значения. */
+data class SummaryMetric(
     val label: String,
+    val value: String,
+    val progress: Float,
+    val accent: Long,
+)
+
+/** Смена в периоде: краткая карточка с датой и раскрываемой статистикой. */
+data class ShiftBrief(
+    val key: String,
     val dateLabel: String,
+    val shiftTitle: String,
+    val stampLabel: String,
     val tonnes: Double,
     val records: Int,
+    val documents: Int,
+    val summaryLine: String,
+    val chips: List<String>,
+    val cards: List<AnalyticsCard>,
     val timestampMs: Long,
 )
 
+/** Итоги периода и список смен с подробностями. */
 data class AnalyticsData(
     val periodLabel: String,
     val shiftCount: Int,
     val recordCount: Int,
-    val exportTonnes: Double,
-    val rbTonnes: Double,
-    val packingTonnes: Double,
-    val tareClosing: Int,
-    val potashIncome: Double,
-    val potashOutgoing: Double,
+    val documentCount: Int,
+    val metrics: List<SummaryMetric>,
     val cards: List<AnalyticsCard>,
-    val shifts: List<ShiftAnalyticsRow>,
+    val shifts: List<ShiftBrief>,
 )
 
 /**
  * Аналитика по архивным журналам смен за месяц или год.
  *
- * Считает по всем разделам сразу: отгрузка на экспорт и по РБ (марки, направления,
- * транспорт, места), фасовка, тара, склад хлористого калия, а также разбивку по сменам.
+ * Считает два уровня:
+ *  - по каждой смене отдельно — дата, название смены и краткая сводка, при раскрытии
+ *    показывается подробная статистика этой смены;
+ *  - по всему периоду — итоговые карточки: направления, марки, транспорт, места
+ *    отгрузки, фасовка, тара и склад хлористого калия.
  */
 object ShiftAnalytics {
 
@@ -85,6 +100,13 @@ object ShiftAnalytics {
     private val dayFormat = SimpleDateFormat("dd.MM.yyyy", RU)
     private val monthFormat = SimpleDateFormat("LLLL yyyy", RU)
     private val yearFormat = SimpleDateFormat("yyyy", RU)
+
+    private val ACCENT_PRODUCTS = 0xFF8A8455
+    private val ACCENT_DIRECTIONS = 0xFF6C8FA6
+    private val ACCENT_TRANSPORT = 0xFF7C8A99
+    private val ACCENT_PACKING = 0xFFB3AE6B
+    private val ACCENT_TARE = 0xFF8B8F98
+    private val ACCENT_POTASH = 0xFFAD8B79
 
     /** Границы периода: текущий месяц или текущий год. */
     fun periodBounds(period: AnalyticsPeriod, nowMs: Long = System.currentTimeMillis()): Pair<Long, Long> {
@@ -107,7 +129,7 @@ object ShiftAnalytics {
 
     fun periodLabel(period: AnalyticsPeriod, nowMs: Long = System.currentTimeMillis()): String {
         val format = if (period == AnalyticsPeriod.MONTH) monthFormat else yearFormat
-        return format.format(java.util.Date(nowMs)).replaceFirstChar { it.uppercase(RU) }
+        return format.format(Date(nowMs)).replaceFirstChar { it.uppercase(RU) }
     }
 
     fun build(
@@ -118,27 +140,102 @@ object ShiftAnalytics {
         nowMs: Long = System.currentTimeMillis(),
     ): AnalyticsData {
         val (startMs, endMs) = periodBounds(period, nowMs)
-
-        // Все снимки смен внутри периода, разложенные по записям
         val periodShifts = archive.filter { it.createdAtMs in startMs until endMs }
-        val records = periodShifts.flatMap { ShiftReportGenerator.archiveRawRecords(it) }
 
-        val products = mutableMapOf<String, Triple<Double, Int, Int>>()   // марка: тонны, единицы, записи
-        val directions = mutableMapOf<String, Pair<Double, Int>>()        // направление: тонны, записи
-        val transports = mutableMapOf<String, Triple<Double, Int, Int>>() // транспорт: тонны, единицы, записи
-        val places = mutableMapOf<String, Pair<Double, Int>>()            // место: тонны, записи
-        val packing = mutableMapOf<String, Pair<Double, Int>>()           // площадка: тонны, записи
-        val tareByMarking = mutableMapOf<String, Pair<Int, Int>>()        // маркировка: итог шт, записи
-        val potashByName = mutableMapOf<String, Triple<Double, Double, Int>>() // наименование: приход, расход, записи
+        // Смены: каждая со своей статистикой
+        val shifts = periodShifts.map { entry ->
+            val records = ShiftReportGenerator.archiveRawRecords(entry)
+            val acc = Accumulator()
+            records.forEach(acc::add)
+            val dateLabel = dayFormat.format(Date(entry.createdAtMs))
+            val shiftTitle = entry.shiftLabel.ifBlank { "Смена" }
+            val chips = acc.chips()
+            ShiftBrief(
+                key = "shift_${entry.id}_${entry.createdAtMs}",
+                dateLabel = dateLabel,
+                shiftTitle = shiftTitle,
+                stampLabel = shiftStamp(entry.createdAtMs),
+                tonnes = acc.totalTonnes(),
+                records = records.size,
+                documents = records.count { ExportPayload.document(it.payloadJson) != null },
+                summaryLine = acc.summaryLine(),
+                chips = chips,
+                cards = acc.cards(filter),
+                timestampMs = entry.createdAtMs,
+            )
+        }.let { list ->
+            when (sort) {
+                AnalyticsSort.DATE_DESC -> list.sortedByDescending { it.timestampMs }
+                AnalyticsSort.DATE_ASC -> list.sortedBy { it.timestampMs }
+                AnalyticsSort.TONNES_DESC -> list.sortedByDescending { it.tonnes }
+                AnalyticsSort.NAME_ASC -> list.sortedBy { it.shiftTitle }
+            }
+        }
+
+        // Итоги периода
+        val total = Accumulator()
+        periodShifts.forEach { entry ->
+            ShiftReportGenerator.archiveRawRecords(entry).forEach(total::add)
+        }
+
+        return AnalyticsData(
+            periodLabel = periodLabel(period, nowMs),
+            shiftCount = periodShifts.size,
+            recordCount = total.records,
+            documentCount = total.documents,
+            metrics = total.metrics(),
+            cards = total.cards(filter),
+            shifts = shifts,
+        )
+    }
+
+    internal fun formatTonnes(value: Double): String {
+        val rounded = kotlin.math.round(value * 100.0) / 100.0
+        val plain = if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString()
+        return plain.replace('.', ',')
+    }
+
+    /** «08:14» — время создания записи смены, чтобы различать смены одного дня. */
+    private fun shiftStamp(timestampMs: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = timestampMs }
+        return String.format(
+            Locale.US,
+            "%02d:%02d",
+            cal.get(Calendar.HOUR_OF_DAY),
+            cal.get(Calendar.MINUTE),
+        )
+    }
+
+    /** Накопитель статистики: один и тот же для смены и для всего периода. */
+    private class Accumulator {
+        private val products = mutableMapOf<String, Triple<Double, Int, Int>>()
+        private val directions = mutableMapOf<String, Pair<Double, Int>>()
+        private val transports = mutableMapOf<String, Triple<Double, Int, Int>>()
+        private val places = mutableMapOf<String, Pair<Double, Int>>()
+        private val packing = mutableMapOf<String, Pair<Double, Int>>()
+        private val tareByMarking = mutableMapOf<String, Pair<Int, Int>>()
+        private val potashByName = mutableMapOf<String, Triple<Double, Double, Int>>()
 
         var exportTonnes = 0.0
+            private set
         var rbTonnes = 0.0
+            private set
         var packingTonnes = 0.0
+            private set
         var tareClosing = 0
+            private set
         var potashIncome = 0.0
+            private set
         var potashOutgoing = 0.0
+            private set
+        var records = 0
+            private set
+        var documents = 0
+            private set
 
-        for (rec in records) {
+        fun add(rec: JournalRecord) {
+            records++
+            if (ExportPayload.document(rec.payloadJson) != null) documents++
             when (rec.sectionKey) {
                 "export", "local_rb" -> {
                     val f = parseExportRecord(rec.title, rec.note)
@@ -150,8 +247,7 @@ object ShiftAnalytics {
                         products[marca] = Triple(cur.first + tonnes, cur.second + units, cur.third + 1)
                     }
                     if (rec.sectionKey == "export") {
-                        val dir = ExportPayload.direction(rec.payloadJson)?.short
-                            ?: "Без направления"
+                        val dir = ExportPayload.direction(rec.payloadJson)?.short ?: "Без направления"
                         val cur = directions[dir] ?: (0.0 to 0)
                         directions[dir] = (cur.first + tonnes) to (cur.second + 1)
                     }
@@ -202,118 +298,87 @@ object ShiftAnalytics {
             }
         }
 
-        val shifts = periodShifts.map { entry ->
-            val shiftRecords = ShiftReportGenerator.archiveRawRecords(entry)
-            val tonnes = shiftRecords.sumOf { rec ->
-                when (rec.sectionKey) {
-                    "export", "local_rb" ->
-                        parseExportRecord(rec.title, rec.note).quantity.replace(',', '.').toDoubleOrNull() ?: 0.0
-                    "packing_sites" ->
-                        parsePackingRecord(rec.title, rec.note).quantity.replace(',', '.').toDoubleOrNull() ?: 0.0
-                    else -> 0.0
+        /** Суммарный тоннаж смены: экспорт + РБ + фасовка. */
+        fun totalTonnes(): Double = exportTonnes + rbTonnes + packingTonnes
+
+        /** Короткая строка «что происходило» для свёрнутой карточки. */
+        fun summaryLine(): String {
+            val parts = buildList {
+                if (exportTonnes > 0) add("экспорт ${formatTonnes(exportTonnes)} т")
+                if (rbTonnes > 0) add("РБ ${formatTonnes(rbTonnes)} т")
+                if (packingTonnes > 0) add("фасовка ${formatTonnes(packingTonnes)} т")
+                if (tareClosing != 0) add("тара ${tareClosing} шт")
+                if (potashIncome > 0 || potashOutgoing > 0) {
+                    add("калий +${formatTonnes(potashIncome)} / −${formatTonnes(potashOutgoing)} т")
                 }
             }
-            ShiftAnalyticsRow(
-                label = entry.shiftLabel.ifBlank { "Смена" },
-                dateLabel = dayFormat.format(java.util.Date(entry.createdAtMs)),
-                tonnes = tonnes,
-                records = shiftRecords.size,
-                timestampMs = entry.createdAtMs,
+            return if (parts.isEmpty()) "записей нет" else parts.joinToString(" · ")
+        }
+
+        /** Метки разделов, которые были в смене: для мини-плашек в карточке. */
+        fun chips(): List<String> = buildList {
+            if (exportTonnes > 0) add("ЭКСПОРТ")
+            if (rbTonnes > 0) add("ПО РБ")
+            if (packingTonnes > 0) add("ФАСОВКА")
+            if (tareByMarking.isNotEmpty()) add("ТАРА")
+            if (potashByName.isNotEmpty()) add("КАЛИЙ")
+        }
+
+        /** Сводка периода: показатели с долями полос. */
+        fun metrics(): List<SummaryMetric> {
+            val maxTonnes = maxOf(exportTonnes, rbTonnes, packingTonnes, 1.0)
+            val maxPotash = maxOf(potashIncome, potashOutgoing, 1.0)
+            val maxTare = maxOf(tareByMarking.values.sumOf { it.first }.toDouble(), 1.0)
+            return listOf(
+                SummaryMetric(
+                    label = "ЭКСПОРТ",
+                    value = "${formatTonnes(exportTonnes)} т",
+                    progress = (exportTonnes / maxTonnes).toFloat().coerceIn(0f, 1f),
+                    accent = ACCENT_PRODUCTS,
+                ),
+                SummaryMetric(
+                    label = "ПО РБ",
+                    value = "${formatTonnes(rbTonnes)} т",
+                    progress = (rbTonnes / maxTonnes).toFloat().coerceIn(0f, 1f),
+                    accent = ACCENT_DIRECTIONS,
+                ),
+                SummaryMetric(
+                    label = "ФАСОВКА",
+                    value = "${formatTonnes(packingTonnes)} т",
+                    progress = (packingTonnes / maxTonnes).toFloat().coerceIn(0f, 1f),
+                    accent = ACCENT_PACKING,
+                ),
+                SummaryMetric(
+                    label = "ТАРА",
+                    value = "$tareClosing шт",
+                    progress = (tareClosing.toDouble() / maxTare).toFloat().coerceIn(0f, 1f),
+                    accent = ACCENT_TARE,
+                ),
+                SummaryMetric(
+                    label = "КАЛИЙ ПРИХОД",
+                    value = "${formatTonnes(potashIncome)} т",
+                    progress = (potashIncome / maxPotash).toFloat().coerceIn(0f, 1f),
+                    accent = ACCENT_POTASH,
+                ),
+                SummaryMetric(
+                    label = "КАЛИЙ РАСХОД",
+                    value = "${formatTonnes(potashOutgoing)} т",
+                    progress = (potashOutgoing / maxPotash).toFloat().coerceIn(0f, 1f),
+                    accent = ACCENT_POTASH,
+                ),
             )
-        }.let { list ->
-            when (sort) {
-                AnalyticsSort.DATE_DESC -> list.sortedByDescending { it.timestampMs }
-                AnalyticsSort.DATE_ASC -> list.sortedBy { it.timestampMs }
-                AnalyticsSort.TONNES_DESC -> list.sortedByDescending { it.tonnes }
-                AnalyticsSort.NAME_ASC -> list.sortedBy { it.label }
-            }
         }
 
-        fun rowsFrom(
-            source: Map<String, Triple<Double, Int, Int>>,
-            unit: String,
-            showUnits: Boolean,
-        ): List<AnalyticsRow> {
-            val max = source.values.maxOfOrNull { it.first }?.takeIf { it > 0.0 } ?: 1.0
-            return source.entries
-                .sortedByDescending { it.value.first }
-                .map { (label, value) ->
-                    val detail = buildString {
-                        append("записей: ${value.third}")
-                        if (showUnits && value.second > 0) append(" · единиц: ${value.second}")
-                    }
-                    AnalyticsRow(
-                        label = label,
-                        value = "${formatTonnes(value.first)} $unit",
-                        detail = detail,
-                        progress = (value.first / max).toFloat().coerceIn(0.04f, 1f),
-                    )
-                }
-        }
-
-        fun rowsFromPairs(source: Map<String, Pair<Double, Int>>, unit: String): List<AnalyticsRow> {
-            val max = source.values.maxOfOrNull { it.first }?.takeIf { it > 0.0 } ?: 1.0
-            return source.entries
-                .sortedByDescending { it.value.first }
-                .map { (label, value) ->
-                    AnalyticsRow(
-                        label = label,
-                        value = "${formatTonnes(value.first)} $unit",
-                        detail = "записей: ${value.second}",
-                        progress = (value.first / max).toFloat().coerceIn(0.04f, 1f),
-                    )
-                }
-        }
-
-        val cards = buildList {
+        /** Карточки статистики с учётом выбранного фильтра. */
+        fun cards(filter: AnalyticsFilter): List<AnalyticsCard> = buildList {
             if (filter == AnalyticsFilter.ALL || filter == AnalyticsFilter.EXPORT) {
-                add(
-                    AnalyticsCard(
-                        key = "export_products",
-                        title = "Отгрузка на экспорт",
-                        subtitle = "по маркам продукции",
-                        rows = rowsFrom(products, "т", showUnits = true),
-                        accent = 0xFF8A8455,
-                    ),
-                )
-                add(
-                    AnalyticsCard(
-                        key = "export_directions",
-                        title = "Направления экспорта",
-                        subtitle = "тонны по странам",
-                        rows = rowsFromPairs(directions, "т"),
-                        accent = 0xFF6C8FA6,
-                    ),
-                )
-                add(
-                    AnalyticsCard(
-                        key = "export_transport",
-                        title = "Транспорт",
-                        subtitle = "тонны и единицы по видам",
-                        rows = rowsFrom(transports.toMutableMap(), "т", showUnits = true),
-                        accent = 0xFF7C8A99,
-                    ),
-                )
-                add(
-                    AnalyticsCard(
-                        key = "export_places",
-                        title = "Места отгрузки",
-                        subtitle = "тонны по местам",
-                        rows = rowsFromPairs(places, "т"),
-                        accent = 0xFF7C8A99,
-                    ),
-                )
+                add(card("export_products", "Отгрузка на экспорт", "по маркам продукции", ACCENT_PRODUCTS, productRows()))
+                add(card("export_directions", "Направления экспорта", "тонны по странам", ACCENT_DIRECTIONS, pairRows(directions)))
+                add(card("export_transport", "Транспорт", "тонны и единицы по видам", ACCENT_TRANSPORT, productRows(transports)))
+                add(card("export_places", "Места отгрузки", "тонны по местам", ACCENT_TRANSPORT, pairRows(places)))
             }
             if (filter == AnalyticsFilter.ALL || filter == AnalyticsFilter.PACKING) {
-                add(
-                    AnalyticsCard(
-                        key = "packing",
-                        title = "Фасовка на площадки",
-                        subtitle = "тонны по площадкам",
-                        rows = rowsFromPairs(packing, "т"),
-                        accent = 0xFFB3AE6B,
-                    ),
-                )
+                add(card("packing", "Фасовка на площадки", "тонны по площадкам", ACCENT_PACKING, pairRows(packing)))
             }
             if (filter == AnalyticsFilter.ALL || filter == AnalyticsFilter.TARE) {
                 val rows = tareByMarking.entries
@@ -326,15 +391,7 @@ object ShiftAnalytics {
                             progress = 0.6f,
                         )
                     }
-                add(
-                    AnalyticsCard(
-                        key = "tare",
-                        title = "Тара",
-                        subtitle = "итоговые остатки по маркировке, штуки",
-                        rows = rows,
-                        accent = 0xFF8B8F98,
-                    ),
-                )
+                add(card("tare", "Тара", "итоговые остатки по маркировке, штуки", ACCENT_TARE, rows))
             }
             if (filter == AnalyticsFilter.ALL || filter == AnalyticsFilter.POTASH) {
                 val rows = potashByName.entries
@@ -347,36 +404,50 @@ object ShiftAnalytics {
                             progress = if (value.second > 0) 0.75f else 0.4f,
                         )
                     }
-                add(
-                    AnalyticsCard(
-                        key = "potash",
-                        title = "Склад хлористого калия",
-                        subtitle = "приход и расход по наименованиям",
-                        rows = rows,
-                        accent = 0xFFAD8B79,
-                    ),
-                )
+                add(card("potash", "Склад хлористого калия", "приход и расход по наименованиям", ACCENT_POTASH, rows))
             }
+        }.filter { it.rows.isNotEmpty() }
+
+        private fun card(
+            key: String,
+            title: String,
+            subtitle: String,
+            accent: Long,
+            rows: List<AnalyticsRow>,
+        ) = AnalyticsCard(key = key, title = title, subtitle = subtitle, rows = rows, accent = accent)
+
+        private fun productRows(
+            source: Map<String, Triple<Double, Int, Int>> = products,
+        ): List<AnalyticsRow> {
+            val max = source.values.maxOfOrNull { it.first }?.takeIf { it > 0.0 } ?: 1.0
+            return source.entries
+                .sortedByDescending { it.value.first }
+                .map { (label, value) ->
+                    val detail = buildString {
+                        append("записей: ${value.third}")
+                        if (value.second > 0) append(" · единиц: ${value.second}")
+                    }
+                    AnalyticsRow(
+                        label = label,
+                        value = "${formatTonnes(value.first)} т",
+                        detail = detail,
+                        progress = (value.first / max).toFloat().coerceIn(0.04f, 1f),
+                    )
+                }
         }
 
-        return AnalyticsData(
-            periodLabel = periodLabel(period, nowMs),
-            shiftCount = periodShifts.size,
-            recordCount = records.size,
-            exportTonnes = exportTonnes,
-            rbTonnes = rbTonnes,
-            packingTonnes = packingTonnes,
-            tareClosing = tareClosing,
-            potashIncome = potashIncome,
-            potashOutgoing = potashOutgoing,
-            cards = cards.filter { it.rows.isNotEmpty() },
-            shifts = shifts,
-        )
-    }
-
-    internal fun formatTonnes(value: Double): String {
-        val rounded = kotlin.math.round(value * 100.0) / 100.0
-        val plain = if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString()
-        return plain.replace('.', ',')
+        private fun pairRows(source: Map<String, Pair<Double, Int>>): List<AnalyticsRow> {
+            val max = source.values.maxOfOrNull { it.first }?.takeIf { it > 0.0 } ?: 1.0
+            return source.entries
+                .sortedByDescending { it.value.first }
+                .map { (label, value) ->
+                    AnalyticsRow(
+                        label = label,
+                        value = "${formatTonnes(value.first)} т",
+                        detail = "записей: ${value.second}",
+                        progress = (value.first / max).toFloat().coerceIn(0.04f, 1f),
+                    )
+                }
+        }
     }
 }

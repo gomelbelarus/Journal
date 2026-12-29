@@ -257,6 +257,8 @@ fun ExportRecordDialog(
     showDirection: Boolean = false,
     initialDirection: String? = null,
     initialDocument: String? = null,
+    /** Кнопка «добавить документ» — только для раздела «Отгрузка по РБ». */
+    showDocument: Boolean = false,
 ) {
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
@@ -385,33 +387,40 @@ fun ExportRecordDialog(
                         }
                     }
 
-                    // Справа от «+»: направление (для экспорта) и кнопка документа
-                    Row(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
-                    ) {
-                        if (showDirection) {
-                            LabeledDropdownButton(
-                                label = "направление",
-                                selected = direction,
-                                options = ExportDirections.shorts,
-                                onSelect = { direction = it },
-                                modifier = Modifier.width(s.dp(132f)),
-                            )
+                    // Справа от «+»: направление (экспорт) и, только в «Отгрузке по РБ», документ
+                    if (showDirection || showDocument || document != null) {
+                        Row(
+                            modifier = Modifier.align(Alignment.CenterEnd),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
+                        ) {
+                            if (showDirection) {
+                                LabeledDropdownButton(
+                                    label = "направление",
+                                    selected = direction,
+                                    options = ExportDirections.shorts,
+                                    onSelect = { direction = it },
+                                    modifier = Modifier.width(s.dp(132f)),
+                                )
+                            }
+                            // Кнопка нужна и тогда, когда у старой записи уже есть документ
+                            if (showDocument || document != null) {
+                                DocumentButton(
+                                    hasDocument = document != null,
+                                    onClick = {
+                                        if (document != null) {
+                                            documentViewerOpen = true
+                                        } else {
+                                            documentPicker.launch(
+                                                PickVisualMediaRequest(
+                                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                                ),
+                                            )
+                                        }
+                                    },
+                                )
+                            }
                         }
-                        DocumentButton(
-                            hasDocument = document != null,
-                            onClick = {
-                                if (document != null) {
-                                    documentViewerOpen = true
-                                } else {
-                                    documentPicker.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                    )
-                                }
-                            },
-                        )
                     }
                 }
 

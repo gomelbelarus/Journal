@@ -1,9 +1,18 @@
 package my.journal.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -43,6 +52,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,16 +70,24 @@ import my.journal.analytics.AnalyticsPeriod
 import my.journal.analytics.AnalyticsRow
 import my.journal.analytics.AnalyticsSort
 import my.journal.analytics.ShiftAnalytics
-import my.journal.analytics.ShiftAnalyticsRow
+import my.journal.analytics.ShiftBrief
+import my.journal.analytics.SummaryMetric
 import my.journal.data.RecordsStore
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
 
+/** Задержка между появлением соседних карточек при открытии раздела. */
+private const val REVEAL_STEP_MS = 70L
+private const val REVEAL_MAX_MS = 900L
+
 /**
- * Аналитика за месяц или год по архивным журналам смен: отгрузка (марки, направления,
- * транспорт, места), фасовка, тара, склад хлористого калия и разбивка по сменам.
- * Карточки появляются одна за другой сверху вниз.
+ * Аналитика за месяц или год.
+ *
+ * Сверху вниз идут карточки смен: дата, название смены и краткая сводка. Карточка
+ * раскрывается по нажатию — внутри подробная статистика именно этой смены. Ниже —
+ * статистика за весь период: сводка с полосами, направления, марки, транспорт,
+ * места отгрузки, фасовка, тара и склад хлористого калия.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +102,7 @@ fun AnalyticsScreen(
     var filter by remember { mutableStateOf(AnalyticsFilter.ALL) }
     var sort by remember { mutableStateOf(AnalyticsSort.DATE_DESC) }
     var sortMenuOpen by remember { mutableStateOf(false) }
+    var expandedShift by remember { mutableStateOf<String?>(null) }
 
     val archive = store.archive
     val data = remember(archive, period, filter, sort) {
@@ -92,6 +113,9 @@ fun AnalyticsScreen(
             sort = sort,
         )
     }
+
+    // Смена периода и фильтра — карточки раскрываем заново и анимации запускаются с нуля
+    LaunchedEffect(period, filter, sort) { expandedShift = null }
 
     androidx.compose.material3.Scaffold(
         topBar = {
@@ -125,7 +149,7 @@ fun AnalyticsScreen(
                         }) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_chevron_right),
-                                contentDescription = "Сортировка",
+                                contentDescription = "Сортировка смен",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -176,69 +200,74 @@ fun AnalyticsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
         ) {
+            var revealIndex = 0
+
             item(key = "period") {
-                PeriodSwitcher(
-                    period = period,
-                    onPeriodChange = {
-                        haptics.toggle(true)
-                        period = it
-                    },
-                )
+                RevealCard(index = revealIndex++) {
+                    PeriodSwitcher(
+                        period = period,
+                        onPeriodChange = {
+                            haptics.toggle(true)
+                            period = it
+                        },
+                    )
+                }
             }
             item(key = "filters") {
-                FilterChips(
-                    selected = filter,
-                    onSelect = {
-                        haptics.tap()
-                        filter = it
-                    },
-                )
+                RevealCard(index = revealIndex++) {
+                    FilterChips(
+                        selected = filter,
+                        onSelect = {
+                            haptics.tap()
+                            filter = it
+                        },
+                    )
+                }
             }
-            item(key = "summary") {
-                SummaryCard(data = data, period = period)
-            }
-            itemsIndexedCards(data.cards)
 
-            if (data.shifts.isNotEmpty()) {
-                item(key = "shifts_header") {
-                    RevealCard(index = data.cards.size) {
-                        SectionHeader(
-                            title = "По сменам",
-                            subtitle = "${data.shifts.size} смен в периоде",
+            // 1. Карточки смен: дата + название смены + краткая сводка, по нажатию раскрываются
+            data.shifts.forEach { shift ->
+                val index = revealIndex++
+                item(key = "shift_${shift.key}") {
+                    RevealCard(index = index) {
+                        ShiftCard(
+                            shift = shift,
+                            expanded = expandedShift == shift.key,
+                            onToggle = {
+                                haptics.tap()
+                                expandedShift = if (expandedShift == shift.key) null else shift.key
+                            },
                         )
                     }
                 }
-                itemsIndexedShifts(data.shifts, startIndex = data.cards.size + 1)
             }
 
-            if (data.cards.isEmpty() && data.shifts.isEmpty()) {
+            if (data.shifts.isEmpty() && data.cards.isEmpty()) {
                 item(key = "empty") {
-                    RevealCard(index = 0) {
-                        Surface(
-                            shape = RoundedCornerShape(s.dp(18f)),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(s.dp(18f)),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    text = "За этот период в архиве ещё нет журналов смен",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                )
-                                Spacer(modifier = Modifier.height(s.dp(6f)))
-                                Text(
-                                    text = "Сохраните смену кнопкой «ДОБАВИТЬ В АРХИВ» — и здесь появится статистика",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
+                    RevealCard(index = 0) { EmptyState() }
+                }
+            }
+
+            // 2. Статистика за весь период — ниже карточек смен
+            if (data.cards.isNotEmpty() || data.shifts.isNotEmpty()) {
+                item(key = "period_header") {
+                    RevealCard(index = revealIndex++) {
+                        SectionHeader(
+                            title = "Статистика за период",
+                            subtitle = data.periodLabel.lowercase(),
+                        )
+                    }
+                }
+                item(key = "summary") {
+                    RevealCard(index = revealIndex++) {
+                        SummaryCard(data = data, period = period)
+                    }
+                }
+                data.cards.forEach { card ->
+                    val index = revealIndex++
+                    item(key = "card_${card.key}") {
+                        RevealCard(index = index) {
+                            AnalyticsCardView(card = card, animateOnAppear = true)
                         }
                     }
                 }
@@ -255,16 +284,259 @@ private fun RevealCard(
 ) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        delay((index * 70L).coerceAtMost(700L))
+        delay((index * REVEAL_STEP_MS).coerceAtMost(REVEAL_MAX_MS))
         visible = true
     }
-    androidx.compose.animation.AnimatedVisibility(
+    AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(320, easing = FastOutSlowInEasing)) +
-            slideInVertically(tween(380, easing = FastOutSlowInEasing)) { -it / 6 },
+            slideInVertically(tween(420, easing = FastOutSlowInEasing)) { -it / 5 },
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             content()
+        }
+    }
+}
+
+/**
+ * Полоса прогресса с анимацией заполнения: стартует, когда карточка появляется
+ * на экране, и заново заполняется при смене значения (например, при смене периода).
+ */
+@Composable
+private fun FillingBar(
+    target: Float,
+    accent: Color,
+    trigger: Any? = null,
+    delayMs: Int = 0,
+    shine: Boolean = false,
+    heightDp: Float = 4f,
+) {
+    val s = LocalUiScale.current
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(target, trigger) {
+        progress.snapTo(0f)
+        if (delayMs > 0) delay(delayMs.toLong())
+        progress.animateTo(
+            targetValue = target.coerceIn(0f, 1f),
+            animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing),
+        )
+    }
+
+    // Блик по полосе: медленно пробегает светлая волна (только у самой крупной строки)
+    val shineTransition = rememberInfiniteTransition(label = "bar_shine")
+    val sweep by shineTransition.animateFloat(
+        initialValue = -1f,
+        targetValue = 2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "bar_shine_x",
+    )
+    val fillBrush = if (shine) {
+        Brush.linearGradient(
+            colors = listOf(accent.copy(alpha = 0.7f), accent, accent.copy(alpha = 0.7f)),
+            start = Offset(sweep * 260f, 0f),
+            end = Offset(sweep * 260f + 130f, 0f),
+        )
+    } else {
+        Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.85f)))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(s.dp(heightDp))
+            .clip(RoundedCornerShape(s.dp(3f)))
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(progress.value)
+                .height(s.dp(heightDp))
+                .clip(RoundedCornerShape(s.dp(3f)))
+                .background(fillBrush),
+        )
+    }
+}
+
+/** Карточка смены: дата и название смены сверху, подробности раскрываются по нажатию. */
+@Composable
+private fun ShiftCard(
+    shift: ShiftBrief,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val s = LocalUiScale.current
+    val cs = MaterialTheme.colorScheme
+    val chevron by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        label = "shift_chevron",
+    )
+
+    Surface(
+        shape = RoundedCornerShape(s.dp(18f)),
+        color = if (expanded) cs.surfaceContainer else cs.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            if (expanded) cs.primary.copy(alpha = 0.35f) else cs.outlineVariant.copy(alpha = 0.55f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(s.dp(12f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
+        ) {
+            // Дата + тоннаж + «шеврон»
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = shift.dateLabel,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                        )
+                        Spacer(modifier = Modifier.width(s.dp(6f)))
+                        Text(
+                            text = shift.shiftTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.primary,
+                        )
+                    }
+                    Text(
+                        text = "${shift.stampLabel} · записей: ${shift.records}" +
+                            if (shift.documents > 0) " · документов: ${shift.documents}" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                if (shift.tonnes > 0) {
+                    // Тоннаж «набегает» до значения при появлении карточки
+                    val tonnesAnim = remember { Animatable(0f) }
+                    LaunchedEffect(shift.key, shift.tonnes) {
+                        tonnesAnim.snapTo(0f)
+                        tonnesAnim.animateTo(
+                            targetValue = shift.tonnes.toFloat(),
+                            animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+                        )
+                    }
+                    AutoScaledText(
+                        text = "${ShiftAnalytics.formatTonnes(tonnesAnim.value.toDouble())} т",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        minFontSize = 9.sp,
+                    )
+                }
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = if (expanded) "Свернуть" else "Раскрыть",
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(start = s.dp(4f))
+                        .size(s.dp(16f))
+                        .rotate(chevron),
+                )
+            }
+
+            // Краткая строка «что происходило»
+            Text(
+                text = shift.summaryLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+
+            if (shift.chips.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(s.dp(5f))) {
+                    shift.chips.forEach { chip -> MiniChip(text = chip) }
+                }
+            }
+
+            // Подробности смены: полосы заполняются при раскрытии
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(tween(300, easing = FastOutSlowInEasing)) +
+                    fadeIn(tween(240)),
+                exit = shrinkVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(120)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = s.dp(4f)),
+                    verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
+                ) {
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                    if (shift.cards.isEmpty()) {
+                        Text(
+                            text = "В этой смене нет записей за выбранный фильтр",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    } else {
+                        shift.cards.forEach { card ->
+                            AnalyticsCardView(card = card, animateOnAppear = true, compact = true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniChip(text: String) {
+    val s = LocalUiScale.current
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = s.dp(7f), vertical = s.dp(2f)),
+        )
+    }
+}
+
+@Composable
+private fun EmptyState() {
+    val s = LocalUiScale.current
+    Surface(
+        shape = RoundedCornerShape(s.dp(18f)),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(s.dp(18f)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "За этот период в архиве ещё нет журналов смен",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(s.dp(6f)))
+            Text(
+                text = "Сохраните смену кнопкой «ДОБАВИТЬ В АРХИВ» — и здесь появится статистика",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -368,94 +640,6 @@ private fun FilterChips(
 }
 
 @Composable
-private fun SummaryCard(data: AnalyticsData, period: AnalyticsPeriod) {
-    val s = LocalUiScale.current
-    Surface(
-        shape = RoundedCornerShape(s.dp(20f)),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(s.dp(14f)),
-            verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_analytics),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(s.dp(18f)),
-                )
-                Spacer(modifier = Modifier.width(s.dp(8f)))
-                Column(modifier = Modifier.weight(1f)) {
-                    AutoScaledText(
-                        text = data.periodLabel.uppercase(),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = "${if (period == AnalyticsPeriod.MONTH) "Месяц" else "Год"} · смен: ${data.shiftCount} · записей: ${data.recordCount}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-            SummaryGrid(data)
-        }
-    }
-}
-
-@Composable
-private fun SummaryGrid(data: AnalyticsData) {
-    val s = LocalUiScale.current
-    val items = listOf(
-        "ЭКСПОРТ" to "${ShiftAnalytics.formatTonnes(data.exportTonnes)} т",
-        "ПО РБ" to "${ShiftAnalytics.formatTonnes(data.rbTonnes)} т",
-        "ФАСОВКА" to "${ShiftAnalytics.formatTonnes(data.packingTonnes)} т",
-        "ТАРА" to "${data.tareClosing} шт",
-        "КАЛИЙ ПРИХОД" to "${ShiftAnalytics.formatTonnes(data.potashIncome)} т",
-        "КАЛИЙ РАСХОД" to "${ShiftAnalytics.formatTonnes(data.potashOutgoing)} т",
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(s.dp(6f))) {
-        items.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(s.dp(6f))) {
-                row.forEach { (label, value) ->
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        AutoScaledText(
-                            text = value,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            minFontSize = 8.sp,
-                            maxSteps = 9,
-                        )
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-@Composable
 private fun SectionHeader(title: String, subtitle: String) {
     val s = LocalUiScale.current
     Row(
@@ -479,42 +663,110 @@ private fun SectionHeader(title: String, subtitle: String) {
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedCards(cards: List<AnalyticsCard>) {
-    cards.forEachIndexed { index, card ->
-        item(key = "card_${card.key}") {
-            RevealCard(index = index + 1) {
-                AnalyticsCardView(card)
+/** Сводка за месяц или год: показатели с полосами, которые заполняются на глазах. */
+@Composable
+private fun SummaryCard(data: AnalyticsData, period: AnalyticsPeriod) {
+    val s = LocalUiScale.current
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(s.dp(20f)),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(s.dp(14f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_analytics),
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(s.dp(18f)),
+                )
+                Spacer(modifier = Modifier.width(s.dp(8f)))
+                Column(modifier = Modifier.weight(1f)) {
+                    AutoScaledText(
+                        text = data.periodLabel.uppercase(),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = buildString {
+                            append(if (period == AnalyticsPeriod.MONTH) "Месяц" else "Год")
+                            append(" · смен: ${data.shiftCount}")
+                            append(" · записей: ${data.recordCount}")
+                            if (data.documentCount > 0) append(" · документов: ${data.documentCount}")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
             }
-        }
-    }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShifts(
-    shifts: List<ShiftAnalyticsRow>,
-    startIndex: Int,
-) {
-    shifts.forEachIndexed { index, shift ->
-        item(key = "shift_${shift.timestampMs}_$index") {
-            RevealCard(index = startIndex + index) {
-                ShiftRowView(shift)
+            data.metrics.forEachIndexed { index, metric ->
+                SummaryMetricRow(
+                    metric = metric,
+                    trigger = "${period}_${data.periodLabel}_${metric.value}",
+                    delayMs = index * 60,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun AnalyticsCardView(card: AnalyticsCard) {
+private fun SummaryMetricRow(metric: SummaryMetric, trigger: Any?, delayMs: Int) {
     val s = LocalUiScale.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = metric.label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = metric.value,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(modifier = Modifier.height(s.dp(3f)))
+        FillingBar(
+            target = metric.progress,
+            accent = Color(metric.accent),
+            trigger = trigger,
+            delayMs = delayMs,
+        )
+    }
+}
+
+/** Карточка статистики с полосами, которые заполняются при появлении на экране. */
+@Composable
+private fun AnalyticsCardView(
+    card: AnalyticsCard,
+    animateOnAppear: Boolean,
+    compact: Boolean = false,
+) {
+    val s = LocalUiScale.current
+    val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(s.dp(18f)),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(s.dp(if (compact) 14f else 18f)),
+        color = if (compact) cs.surfaceContainerLow else cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(s.dp(12f)),
+                .padding(s.dp(if (compact) 10f else 12f)),
             verticalArrangement = Arrangement.spacedBy(s.dp(7f)),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -530,23 +782,35 @@ private fun AnalyticsCardView(card: AnalyticsCard) {
                         text = card.title.uppercase(),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = cs.onSurface,
                         maxLines = 1,
                     )
                     Text(
                         text = card.subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = cs.onSurfaceVariant,
                     )
                 }
             }
-            card.rows.forEach { row -> AnalyticsRowView(row, Color(card.accent)) }
+            card.rows.forEachIndexed { index, row ->
+                AnalyticsRowView(
+                    row = row,
+                    accent = Color(card.accent),
+                    delayMs = if (animateOnAppear) index * 70 else 0,
+                    shine = index == 0,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun AnalyticsRowView(row: AnalyticsRow, accent: Color) {
+private fun AnalyticsRowView(
+    row: AnalyticsRow,
+    accent: Color,
+    delayMs: Int,
+    shine: Boolean,
+) {
     val s = LocalUiScale.current
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -572,58 +836,11 @@ private fun AnalyticsRowView(row: AnalyticsRow, accent: Color) {
             )
         }
         Spacer(modifier = Modifier.height(s.dp(3f)))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(s.dp(3f))
-                .clip(RoundedCornerShape(s.dp(2f)))
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(row.progress)
-                    .height(s.dp(3f))
-                    .clip(RoundedCornerShape(s.dp(2f)))
-                    .background(accent.copy(alpha = 0.85f)),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ShiftRowView(shift: ShiftAnalyticsRow) {
-    val s = LocalUiScale.current
-    Surface(
-        shape = RoundedCornerShape(s.dp(14f)),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = s.dp(12f), vertical = s.dp(9f)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                AutoScaledText(
-                    text = shift.label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Text(
-                    text = "${shift.dateLabel} · записей: ${shift.records}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                text = "${ShiftAnalytics.formatTonnes(shift.tonnes)} т",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+        FillingBar(
+            target = row.progress,
+            accent = accent,
+            delayMs = delayMs,
+            shine = shine,
+        )
     }
 }

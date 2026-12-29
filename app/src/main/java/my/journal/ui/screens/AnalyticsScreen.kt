@@ -12,6 +12,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
@@ -466,7 +467,7 @@ private fun ShiftCard(
                 visible = expanded,
                 enter = expandVertically(tween(300, easing = FastOutSlowInEasing)) +
                     fadeIn(tween(240)),
-                exit = shrinkVertically(tween(240, easing = FastOutSlowInEasing)) + fadeIn(tween(120)),
+                exit = shrinkVertically(tween(240, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
             ) {
                 Column(
                     modifier = Modifier

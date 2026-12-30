@@ -650,7 +650,7 @@ private fun DownloadProgressCard(state: UpdateState.Downloading) {
                 if (state.total > 0) {
                     Text(
                         text = formatBytes(state.total),
-                        style = typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
                 }
@@ -658,7 +658,7 @@ private fun DownloadProgressCard(state: UpdateState.Downloading) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = percentText,
-                    style = typography.displaySmall,
+                    style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
                     color = cs.primary,
                     maxLines = 1,
@@ -671,7 +671,7 @@ private fun DownloadProgressCard(state: UpdateState.Downloading) {
                         else -> formatBytes(state.read)
                     },
                     modifier = Modifier.padding(bottom = 8.dp),
-                    style = typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                 )

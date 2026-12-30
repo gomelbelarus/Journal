@@ -3,12 +3,15 @@ package my.journal.ui.components
 import android.animation.ValueAnimator
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +25,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
@@ -51,6 +56,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -69,6 +75,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import my.journal.R
@@ -326,8 +333,8 @@ private fun UpdateSheet(
                             onClick = onDownload,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 52.dp),
-                            shape = RoundedCornerShape(18.dp),
+                                .heightIn(min = 56.dp),
+                            shape = CircleShape,
                         ) {
                             AutoScaledText("ОБНОВИТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                         }
@@ -336,8 +343,8 @@ private fun UpdateSheet(
                                 onClick = { close(onIgnore) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 46.dp),
-                                shape = RoundedCornerShape(18.dp),
+                                    .heightIn(min = 52.dp),
+                                shape = CircleShape,
                             ) {
                                 AutoScaledText("ИГНОРИРОВАТЬ", style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
                             }
@@ -345,8 +352,8 @@ private fun UpdateSheet(
                                 onClick = { close(onDismiss) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 46.dp),
-                                shape = RoundedCornerShape(18.dp),
+                                    .heightIn(min = 52.dp),
+                                shape = CircleShape,
                             ) {
                                 AutoScaledText("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge, maxLines = 1, textAlign = TextAlign.Center)
                             }
@@ -358,51 +365,15 @@ private fun UpdateSheet(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    SheetTitle("ЗАГРУЗКА ОБНОВЛЕНИЯ…", "${stringResource(R.string.app_name)} ${s.info.version}")
-                    UpdateCard {
-                        val fraction = if (s.total > 0) (s.read.toFloat() / s.total).coerceIn(0f, 1f) else null
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = when {
-                                    s.read == 0L -> "Подключение…"
-                                    s.total > 0 -> "${formatBytes(s.read)} из ${formatBytes(s.total)}"
-                                    else -> formatBytes(s.read)
-                                },
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            if (fraction != null && s.read > 0) {
-                                Text(
-                                    text = "${(fraction * 100).toInt()} %",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                        WavyProgressBar(
-                            progress = if (s.read == 0L || fraction == null) null else fraction,
-                        )
-                        if (s.speedBps > 0) {
-                            SecondaryText(
-                                text = if (s.etaSec >= 0) {
-                                    "${formatBytes(s.speedBps)}/с · Осталось ${formatRemaining(s.etaSec)}"
-                                } else {
-                                    "${formatBytes(s.speedBps)}/с"
-                                },
-                            )
-                        }
-                    }
+                    SheetTitle("ОБНОВЛЕНИЕ", "${stringResource(R.string.app_name)} ${s.info.version}")
+                    DownloadProgressCard(state = s)
                     Spacer(Modifier.weight(1f))
                     OutlinedButton(
                         onClick = onCancel,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(18.dp),
+                            .heightIn(min = 56.dp),
+                        shape = CircleShape,
                     ) {
                         AutoScaledText("ОТМЕНА", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
@@ -413,13 +384,22 @@ private fun UpdateSheet(
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     SheetTitle("ОБНОВЛЕНИЕ ЗАГРУЖЕНО", "${stringResource(R.string.app_name)} ${s.info.version}")
+                    UpdateResultCard(
+                        iconRes = R.drawable.ic_check,
+                        title = "Файл проверен",
+                        subtitle = "Размер, SHA-256 и подпись совпадают — можно устанавливать",
+                        stats = listOf(
+                            "ВЕРСИЯ" to s.info.version,
+                            "РАЗМЕР" to formatBytes(s.info.sizeBytes),
+                        ),
+                    )
                     Spacer(Modifier.weight(1f))
                     Button(
                         onClick = onInstall,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(18.dp),
+                            .heightIn(min = 56.dp),
+                        shape = CircleShape,
                     ) {
                         AutoScaledText("УСТАНОВИТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
@@ -427,8 +407,8 @@ private fun UpdateSheet(
                         onClick = { close(onDismiss) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 46.dp),
-                        shape = RoundedCornerShape(18.dp),
+                            .heightIn(min = 56.dp),
+                        shape = CircleShape,
                     ) {
                         AutoScaledText("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
@@ -438,19 +418,23 @@ private fun UpdateSheet(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    SheetTitle("НЕ УДАЛОСЬ СКАЧАТЬ ОБНОВЛЕНИЕ", null)
-                    SecondaryText(
-                        text = "Проверьте подключение и повторите загрузку. Если файл повреждён, не совпадает SHA-256 или подпись, установка не предлагается.",
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
+                    SheetTitle("НЕ УДАЛОСЬ СКАЧАТЬ", "${stringResource(R.string.app_name)} ${s.info.version}")
+                    UpdateResultCard(
+                        iconRes = R.drawable.ic_info,
+                        title = "Загрузка прервана",
+                        subtitle = "Проверьте подключение и попробуйте снова. Повреждённый файл, несовпадение SHA-256 или подписи не устанавливаются.",
+                        stats = listOf(
+                            "ВЕРСИЯ" to s.info.version,
+                            "РАЗМЕР" to formatBytes(s.info.sizeBytes),
+                        ),
                     )
                     Spacer(Modifier.weight(1f))
                     Button(
                         onClick = onDownload,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 52.dp),
-                        shape = RoundedCornerShape(18.dp),
+                            .heightIn(min = 56.dp),
+                        shape = CircleShape,
                     ) {
                         AutoScaledText("ПОВТОРИТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
@@ -458,8 +442,8 @@ private fun UpdateSheet(
                         onClick = { close(onDismiss) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 46.dp),
-                        shape = RoundedCornerShape(18.dp),
+                            .heightIn(min = 56.dp),
+                        shape = CircleShape,
                     ) {
                         AutoScaledText("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
                     }
@@ -575,7 +559,7 @@ fun ChangelogSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 50.dp),
-                shape = RoundedCornerShape(18.dp),
+                shape = CircleShape,
             ) {
                 AutoScaledText("ЗАКРЫТЬ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
             }
@@ -623,6 +607,208 @@ private fun VersionColumn(label: String, version: String, accent: Boolean, modif
             color = if (accent) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/**
+ * Карточка прогресса в духе Material 3 Expressive: стадия загрузки, крупный процент,
+ * волнистый индикатор и две «плитки» со скоростью и остатком времени.
+ */
+@Composable
+private fun DownloadProgressCard(state: UpdateState.Downloading) {
+    val cs = MaterialTheme.colorScheme
+    val fraction = if (state.total > 0) {
+        (state.read.toFloat() / state.total.toFloat()).coerceIn(0f, 1f)
+    } else {
+        null
+    }
+    // Плавный счётчик процентов: цифры не дёргаются на каждом сетевом чанке
+    val smooth by animateFloatAsState(
+        targetValue = fraction ?: 0f,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "download_percent",
+    )
+    val stage = when {
+        state.read == 0L -> "ПОДКЛЮЧЕНИЕ"
+        fraction != null && fraction >= 1f -> "ПРОВЕРКА ФАЙЛА"
+        else -> "ЗАГРУЗКА"
+    }
+    val percentText = if (fraction == null) "—" else "${(smooth * 100f).roundToInt()} %"
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = cs.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StagePill(stage)
+                Spacer(Modifier.weight(1f))
+                if (state.total > 0) {
+                    Text(
+                        text = formatBytes(state.total),
+                        style = typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = percentText,
+                    style = typography.displaySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        state.read == 0L -> "ожидаем ответ сервера"
+                        state.total > 0 -> "из ${formatBytes(state.total)}"
+                        else -> formatBytes(state.read)
+                    },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                    style = typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            WavyProgressBar(
+                progress = if (state.read == 0L || fraction == null) null else fraction,
+                barHeight = 20.dp,
+                strokeWidth = 5.dp,
+                stopDot = true,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ProgressStat(
+                    label = "СКОРОСТЬ",
+                    value = if (state.speedBps > 0) "${formatBytes(state.speedBps)}/с" else "—",
+                    modifier = Modifier.weight(1f),
+                )
+                ProgressStat(
+                    label = "ОСТАЛОСЬ",
+                    value = if (state.etaSec >= 0) formatRemaining(state.etaSec) else "—",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/** «Таблетка» со стадией обновления: точка-индикатор и текст, сменяющийся плавно. */
+@Composable
+private fun StagePill(text: String) {
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = CircleShape, color = cs.primaryContainer) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(cs.primary),
+            )
+            Spacer(Modifier.width(6.dp))
+            Crossfade(
+                targetState = text,
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                label = "download_stage",
+            ) { stage ->
+                Text(
+                    text = stage,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onPrimaryContainer,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Плитка с подписью и значением: скорость загрузки, остаток времени, версия, размер. */
+@Composable
+private fun ProgressStat(label: String, value: String, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Surface(modifier = modifier, shape = CircleShape, color = cs.surfaceContainerHighest) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Карточка итога загрузки (готово к установке / ошибка): значок, пояснение и два факта. */
+@Composable
+private fun UpdateResultCard(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    stats: List<Pair<String, String>>,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = cs.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(shape = CircleShape, color = cs.primaryContainer) {
+                    Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = null,
+                            tint = cs.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                stats.forEach { (label, value) ->
+                    ProgressStat(label = label, value = value, modifier = Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 

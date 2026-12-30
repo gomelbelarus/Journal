@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.sin
@@ -38,6 +39,9 @@ fun WavyProgressBar(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = color.copy(alpha = 0.18f),
+    barHeight: Dp = 14.dp,
+    strokeWidth: Dp = 3.8.dp,
+    stopDot: Boolean = false,
 ) {
     val transition = rememberInfiniteTransition(label = "wavy_progress")
     val phase by transition.animateFloat(
@@ -72,11 +76,11 @@ fun WavyProgressBar(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(14.dp),
+            .height(barHeight),
     ) {
         val w = size.width
         val cy = size.height / 2f
-        val stroke = 3.8.dp.toPx()
+        val stroke = strokeWidth.toPx()
         val halfStroke = stroke / 2f
         val amplitude = (size.height - stroke) * 0.34f
         val wavelength = 26.dp.toPx().coerceAtLeast(20f)
@@ -135,5 +139,14 @@ fun WavyProgressBar(
             color = color,
             style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
+
+        // «Стоп-маркер» в конце трека — деталь индикатора Material 3 Expressive
+        if (stopDot) {
+            drawCircle(
+                color = color.copy(alpha = 0.45f),
+                radius = stroke * 0.72f,
+                center = Offset(w - stroke * 0.72f, cy),
+            )
+        }
     }
 }

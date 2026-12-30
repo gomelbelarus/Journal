@@ -242,9 +242,11 @@ object RecordDisplay {
             }
             if (transport != null) {
                 if (isNotEmpty()) append(' ')
-                append("[$transport")
-                // Автотранспорт печатается без количества единиц
-                if (units > 0 && transport.lowercase(RU) != "автотранспорт") {
+                // Автотранспорт печатается без количества единиц — в любом написании
+                val isAuto = transport.lowercase(RU).contains(AUTO) ||
+                    transportPart.orEmpty().lowercase(RU).contains(AUTO)
+                append("[${if (isAuto) AUTO else transport}")
+                if (!isAuto && units > 0) {
                     append(" - ${piecesLabel(units)}")
                 }
                 append(']')
@@ -265,7 +267,14 @@ object RecordDisplay {
      * «2 крытых» → «крытый»: подпись транспорта без количества единиц.
      */
     private fun transportLabel(part: String): String {
-        val lower = part.lowercase(RU).replace(LEADING_COUNT, "").trim()
+        val lower = part
+            .replace(TRAILING_UNITS, "")
+            .lowercase(RU)
+            .replace(LEADING_COUNT, "")
+            .trim()
+        // «Автотранспорт», «автотранспорта», «1 автотранспорт (1 ед.)» → просто «автотранспорт»:
+        // количество единиц у автотранспорта не печатается
+        if (lower.contains(AUTO)) return AUTO
         ExportOptions.transports.firstOrNull { option ->
             val optionLower = option.lowercase(RU)
             if (optionLower.startsWith(GONDOLA)) {
@@ -286,6 +295,11 @@ object RecordDisplay {
     }
 
     private const val GONDOLA = "полувагон"
+    private const val AUTO = "автотранспорт"
+
+    /** «(1 ед.)», «(2 шт.)» в записях старых версий — количество единиц внутри названия. */
+    private val TRAILING_UNITS = Regex("""\s*\(\s*\d+\s*(?:ед\.?|шт\.?)\s*\)""", RegexOption.IGNORE_CASE)
+
     private val LEADING_COUNT = Regex("""^\d+\s+""")
     private val TRANSPORT_HINTS = listOf("полувагон", "крыт", "хоппер", "автотранспорт", "танк")
 

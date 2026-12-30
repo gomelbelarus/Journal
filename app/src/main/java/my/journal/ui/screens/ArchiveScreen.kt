@@ -368,6 +368,7 @@ fun ArchiveScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = s.dp(14f))
+                    .padding(vertical = s.dp(6f))
                     .widthIn(max = 580.dp),
             ) {
                 Column(

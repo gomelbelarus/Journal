@@ -363,11 +363,17 @@ private fun UpdateSheet(
 
                 is UpdateState.Downloading -> Column(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    SheetTitle("ОБНОВЛЕНИЕ", "${stringResource(R.string.app_name)} ${s.info.version}")
-                    DownloadProgressCard(state = s)
-                    Spacer(Modifier.weight(1f))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        SheetTitle("ОБНОВЛЕНИЕ", "${stringResource(R.string.app_name)} ${s.info.version}")
+                        DownloadProgressCard(state = s)
+                    }
                     OutlinedButton(
                         onClick = onCancel,
                         modifier = Modifier
@@ -381,19 +387,25 @@ private fun UpdateSheet(
 
                 is UpdateState.Ready -> Column(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    SheetTitle("ОБНОВЛЕНИЕ ЗАГРУЖЕНО", "${stringResource(R.string.app_name)} ${s.info.version}")
-                    UpdateResultCard(
-                        iconRes = R.drawable.ic_check,
-                        title = "Файл проверен",
-                        subtitle = "Размер, SHA-256 и подпись совпадают — можно устанавливать",
-                        stats = listOf(
-                            "ВЕРСИЯ" to s.info.version,
-                            "РАЗМЕР" to formatBytes(s.info.sizeBytes),
-                        ),
-                    )
-                    Spacer(Modifier.weight(1f))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        SheetTitle("ОБНОВЛЕНИЕ ЗАГРУЖЕНО", "${stringResource(R.string.app_name)} ${s.info.version}")
+                        UpdateResultCard(
+                            iconRes = R.drawable.ic_check,
+                            title = "Файл проверен",
+                            subtitle = "Размер, SHA-256 и подпись совпадают — можно устанавливать",
+                            stats = listOf(
+                                "ВЕРСИЯ" to s.info.version,
+                                "РАЗМЕР" to formatBytes(s.info.sizeBytes),
+                            ),
+                        )
+                    }
                     Button(
                         onClick = onInstall,
                         modifier = Modifier
@@ -407,7 +419,7 @@ private fun UpdateSheet(
                         onClick = { close(onDismiss) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 56.dp),
+                            .heightIn(min = 52.dp),
                         shape = CircleShape,
                     ) {
                         AutoScaledText("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
@@ -416,19 +428,25 @@ private fun UpdateSheet(
 
                 is UpdateState.DownloadError -> Column(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    SheetTitle("НЕ УДАЛОСЬ СКАЧАТЬ", "${stringResource(R.string.app_name)} ${s.info.version}")
-                    UpdateResultCard(
-                        iconRes = R.drawable.ic_info,
-                        title = "Загрузка прервана",
-                        subtitle = "Проверьте подключение и попробуйте снова. Повреждённый файл, несовпадение SHA-256 или подписи не устанавливаются.",
-                        stats = listOf(
-                            "ВЕРСИЯ" to s.info.version,
-                            "РАЗМЕР" to formatBytes(s.info.sizeBytes),
-                        ),
-                    )
-                    Spacer(Modifier.weight(1f))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        SheetTitle("НЕ УДАЛОСЬ СКАЧАТЬ", "${stringResource(R.string.app_name)} ${s.info.version}")
+                        UpdateResultCard(
+                            iconRes = R.drawable.ic_info,
+                            title = "Загрузка прервана",
+                            subtitle = "Проверьте подключение и попробуйте снова. Повреждённый файл, несовпадение SHA-256 или подписи не устанавливаются.",
+                            stats = listOf(
+                                "ВЕРСИЯ" to s.info.version,
+                                "РАЗМЕР" to formatBytes(s.info.sizeBytes),
+                            ),
+                        )
+                    }
                     Button(
                         onClick = onDownload,
                         modifier = Modifier
@@ -442,7 +460,7 @@ private fun UpdateSheet(
                         onClick = { close(onDismiss) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 56.dp),
+                            .heightIn(min = 52.dp),
                         shape = CircleShape,
                     ) {
                         AutoScaledText("ПОЗЖЕ", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
@@ -455,9 +473,19 @@ private fun UpdateSheet(
     }
 }
 
-/** Высота содержимого окна обновления: одна и та же во всех состояниях. */
-private fun sheetContentHeight(config: android.content.res.Configuration): Dp =
-    (config.screenHeightDp * 0.62f).dp.coerceIn(400.dp, 700.dp)
+/**
+ * Высота содержимого окна обновления: одна и та же во всех состояниях.
+ *
+ * Считается от высоты экрана, но никогда её не превышает: в альбомной ориентации
+ * (например 360 dp по высоте) прежняя формула давала 400 dp — окно не помещалось.
+ * Теперь высота ещё и оставляет место под системные панели и ручку шторки.
+ */
+private fun sheetContentHeight(config: android.content.res.Configuration): Dp {
+    val available = config.screenHeightDp.coerceAtLeast(240)
+    val target = (available * 0.62f).coerceIn(260f, 700f)
+    val capped = minOf(target, available - 96f).coerceAtLeast(240f)
+    return capped.dp
+}
 
 /**
  * Модальное окно «ЖУРНАЛ ОБНОВЛЕНИЙ» — отображает историю релизов из GitHub Releases

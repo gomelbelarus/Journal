@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +66,13 @@ fun DocumentViewerDialog(
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
+    val config = LocalConfiguration.current
+    // Область снимка подстраивается под высоту экрана: в альбомной ориентации
+    // и на низких экранах не выходит за пределы окна, а в портрете занимает место
+    // пропорционально экрану, оставляя заголовок и подпись на виду.
+    val screenH = config.screenHeightDp.coerceAtLeast(240)
+    val imageMinH = (screenH * 0.28f).dp.coerceIn(120.dp, 220.dp)
+    val imageMaxH = (screenH * 0.56f).dp.coerceIn(imageMinH, 620.dp)
 
     val bitmap = remember(documentName) {
         runCatching {
@@ -100,6 +108,7 @@ fun DocumentViewerDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = s.dp(8f))
+                .padding(vertical = s.dp(6f))
                 .widthIn(max = 900.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -159,7 +168,7 @@ fun DocumentViewerDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = s.dp(220f), max = s.dp(620f))
+                        .heightIn(min = imageMinH, max = imageMaxH)
                         .background(Color.Black.copy(alpha = 0.92f))
                         .clip(RoundedCornerShape(s.dp(14f)))
                         .pointerInput(Unit) {

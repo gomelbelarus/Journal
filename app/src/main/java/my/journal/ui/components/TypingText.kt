@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +28,11 @@ import kotlinx.coroutines.delay
 /**
  * Текст, который «печатается» посимвольно с мягким появлением и мигающим курсором.
  * Используется в разделе «Ознакомление», чтобы справка читалась как живой текст,
- * а не как стена букв. По окончании вызывает [onFinished].
+ * а не как стена букв.
+ *
+ * При [reserveLayout] = true под печатающимся текстом лежит невидимая копия полного
+ * текста: она сразу занимает итоговую высоту, поэтому кнопки и карточки ниже не
+ * съезжают вниз по мере появления строк — анимируется только сам текст.
  */
 @Composable
 fun TypingText(
@@ -37,6 +42,7 @@ fun TypingText(
     color: Color = LocalContentColor.current,
     charsPerSecond: Int = 90,
     startDelayMs: Long = 90,
+    reserveLayout: Boolean = true,
 ) {
     var shown by remember(text) { mutableIntStateOf(0) }
     var finished by remember(text) { mutableStateOf(false) }
@@ -73,10 +79,28 @@ fun TypingText(
         }
     }
 
-    Text(
-        text = visibleText,
-        style = style,
-        color = color,
-        modifier = modifier,
-    )
+    if (!reserveLayout) {
+        Text(
+            text = visibleText,
+            style = style,
+            color = color,
+            modifier = modifier,
+        )
+        return
+    }
+
+    // Невидимая копия полного текста задаёт итоговый размер блока,
+    // а печатающийся текст рисуется поверх неё и ничего не сдвигает
+    Box(modifier = modifier) {
+        Text(
+            text = text,
+            style = style,
+            color = Color.Transparent,
+        )
+        Text(
+            text = visibleText,
+            style = style,
+            color = color,
+        )
+    }
 }

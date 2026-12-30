@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package my.journal.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
@@ -19,6 +21,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -488,7 +492,12 @@ private fun ShiftCard(
             )
 
             if (shift.chips.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(s.dp(5f))) {
+                // FlowRow вместо Row: на узком экране и при крупном системном шрифте
+                // «таблетки» переносятся на следующую строку, а не уползают за край карточки
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(s.dp(5f)),
+                    verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
+                ) {
                     shift.chips.forEach { chip -> MiniChip(text = chip) }
                 }
             }

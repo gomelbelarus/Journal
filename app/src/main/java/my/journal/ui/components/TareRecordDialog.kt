@@ -101,6 +101,7 @@ fun TareRecordDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = s.dp(10f))
+                .padding(vertical = s.dp(6f))
                 .widthIn(max = 780.dp),
         ) {
             Column(

@@ -122,7 +122,7 @@ fun ArchiveScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     var detailRecord by remember { mutableStateOf<JournalRecord?>(null) }
     // Раскрытая карточка в листе предпросмотра и открытый документ записи
-    var expandedRecordId by remember { mutableStateOf<String?>(null) }
+    var expandedRecordId by remember { mutableStateOf<Long?>(null) }
     var viewerDocument by remember { mutableStateOf<String?>(null) }
 
     val items = store.archive

@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,8 +52,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import my.journal.R
+import my.journal.data.DocumentCaption
 import my.journal.data.DocumentStore
 import my.journal.ui.theme.LocalUiScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Просмотр фотографии документа из записи: картинка на весь экран,
@@ -62,9 +68,11 @@ import my.journal.ui.theme.LocalUiScale
 fun DocumentViewerDialog(
     documentName: String,
     onDismiss: () -> Unit,
+    caption: DocumentCaption.Text? = null,
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
     val s = LocalUiScale.current
     val config = LocalConfiguration.current
     // Область снимка подстраивается под высоту экрана: в альбомной ориентации
@@ -129,17 +137,30 @@ fun DocumentViewerDialog(
                     IconButton(
                         onClick = {
                             haptics.tap()
-                            runCatching {
-                                val uri = DocumentStore.shareUri(context, documentName)
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = DocumentStore.mimeOf(documentName)
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    clipData = android.content.ClipData.newRawUri("Документ", uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            val shareCaption = caption?.takeIf { !it.isBlank }
+                            scope.launch {
+                                // Подпись рисуется в фоне: снимок бывает крупным
+                                val captioned = withContext(Dispatchers.IO) {
+                                    if (shareCaption == null) {
+                                        null
+                                    } else {
+                                        DocumentCaption.shareUri(context, documentName, shareCaption)
+                                    }
                                 }
-                                context.startActivity(
-                                    Intent.createChooser(intent, "Поделиться документом"),
-                                )
+                                runCatching {
+                                    val uri = captioned ?: DocumentStore.shareUri(context, documentName)
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = if (captioned != null) "image/jpeg" else DocumentStore.mimeOf(documentName)
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        // Некоторые мессенджеры берут текст отдельно от картинки
+                                        if (shareCaption != null) putExtra(Intent.EXTRA_TEXT, shareCaption.asPlainText())
+                                        clipData = android.content.ClipData.newRawUri("Документ", uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(
+                                        Intent.createChooser(intent, "Поделиться документом"),
+                                    )
+                                }
                             }
                         },
                     ) {
@@ -207,8 +228,49 @@ fun DocumentViewerDialog(
 
                 Spacer(modifier = Modifier.height(s.dp(6f)))
 
+                // Подпись, которая уйдёт под фото при отправке — видно заранее
+                val shownCaption = caption?.takeIf { !it.isBlank }
+                if (shownCaption != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = s.dp(14f), vertical = s.dp(2f)),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        shownCaption.header?.takeIf { it.isNotBlank() }?.let { line ->
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
+                        shownCaption.title?.takeIf { it.isNotBlank() }?.let { line ->
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 3,
+                            )
+                        }
+                        shownCaption.subtitle?.takeIf { it.isNotBlank() }?.let { line ->
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                            )
+                        }
+                    }
+                }
+
                 Text(
-                    text = "Только для просмотра в приложении — в PNG-отчёт не попадает",
+                    text = if (shownCaption != null) {
+                        "Подпись добавляется под фото при отправке — в PNG-отчёт не попадает"
+                    } else {
+                        "Только для просмотра в приложении — в PNG-отчёт не попадает"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

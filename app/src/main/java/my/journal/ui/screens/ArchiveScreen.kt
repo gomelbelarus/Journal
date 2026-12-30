@@ -80,6 +80,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import my.journal.R
 import my.journal.data.JournalRecord
+import my.journal.data.DocumentCaption
 import my.journal.data.DocumentStore
 import my.journal.data.RecordsStore
 import my.journal.model.ExportDirections
@@ -124,6 +125,8 @@ fun ArchiveScreen(
     // Раскрытая карточка в листе предпросмотра и открытый документ записи
     var expandedRecordId by remember { mutableStateOf<Long?>(null) }
     var viewerDocument by remember { mutableStateOf<String?>(null) }
+    // Подпись под фото при отправке: дата · смена и строки карточки
+    var viewerCaption by remember { mutableStateOf<DocumentCaption.Text?>(null) }
 
     val items = store.archive
 
@@ -599,8 +602,13 @@ fun ArchiveScreen(
                                                         haptics.tap()
                                                         expandedRecordId = if (expandedRecordId == rec.id) null else rec.id
                                                     },
-                                                    onOpenDocument = { name ->
+                                                    onOpenDocument = { name, cardTitle, cardNote ->
                                                         haptics.tap()
+                                                        viewerCaption = DocumentCaption.Text(
+                                                            header = headerDateShift,
+                                                            title = cardTitle,
+                                                            subtitle = cardNote,
+                                                        )
                                                         viewerDocument = name
                                                     },
                                                     modifier = Modifier.weight(1f),
@@ -672,7 +680,11 @@ fun ArchiveScreen(
     if (openDocument != null) {
         DocumentViewerDialog(
             documentName = openDocument,
-            onDismiss = { viewerDocument = null },
+            caption = viewerCaption,
+            onDismiss = {
+                viewerDocument = null
+                viewerCaption = null
+            },
         )
     }
 
@@ -857,7 +869,7 @@ private fun ArchivePreviewRecord(
     record: JournalRecord,
     expanded: Boolean,
     onToggle: () -> Unit,
-    onOpenDocument: (String) -> Unit,
+    onOpenDocument: (name: String, cardTitle: String?, cardNote: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -991,14 +1003,14 @@ private fun ArchivePreviewRecord(
                                     color = MaterialTheme.colorScheme.outlineVariant,
                                     shape = RoundedCornerShape(s.dp(8f)),
                                 )
-                                .clickable { onOpenDocument(document) },
+                                .clickable { onOpenDocument(document, if (hideCalcTitle) null else shownTitle, shownNote) },
                         )
                     }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(s.dp(8f)))
-                            .clickable { onOpenDocument(document) }
+                            .clickable { onOpenDocument(document, if (hideCalcTitle) null else shownTitle, shownNote) }
                             .padding(vertical = s.dp(4f)),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),

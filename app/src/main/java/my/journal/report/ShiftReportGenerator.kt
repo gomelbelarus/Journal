@@ -582,25 +582,49 @@ object ShiftReportGenerator {
         fillPaint.color = accent
         canvas.drawRect(0f, 0f, A4_WIDTH.toFloat(), 14f, fillPaint)
 
-        // Шапка документа
+        // Шапка документа. Бейдж с датой и сменой сначала «примеривается»:
+        // он не должен наезжать ни на название документа, ни на подзаголовок,
+        // поэтому при длинной подписи смены уменьшается его шрифт, а подзаголовок
+        // подгоняется под свободное место слева от бейджа.
         var y = HEADER_TOP
-        canvas.drawText("ЖУРНАЛ", MARGIN_X, y + 48f, titlePaint)
-        canvas.drawText("учета сырья и отгрузки готовой продукции", MARGIN_X, y + 82f, subtitlePaint)
+        val titleW = titlePaint.measureText("ЖУРНАЛ")
+        val headerGap = 24f
+        val minBadgeLeft = MARGIN_X + titleW + headerGap
+        val maxBadgeW = (A4_WIDTH - MARGIN_X - minBadgeLeft).coerceAtLeast(220f)
 
-        // Правый бейдж с датой и сменой
-        val badgeW = badgePaint.measureText(subtitleDateShift) + 40f
-        val badgeLeft = (A4_WIDTH - MARGIN_X - badgeW).coerceAtLeast(MARGIN_X + 260f)
+        val badgePaintFitted = TextPaint(badgePaint)
+        var badgeSize = badgePaint.textSize
+        while (badgeSize > 13f && badgePaintFitted.measureText(subtitleDateShift) + 40f > maxBadgeW) {
+            badgeSize -= 0.5f
+            badgePaintFitted.textSize = badgeSize
+        }
+        val badgeW = (badgePaintFitted.measureText(subtitleDateShift) + 40f).coerceAtMost(maxBadgeW)
+        val badgeLeft = (A4_WIDTH - MARGIN_X - badgeW).coerceAtLeast(minBadgeLeft)
+
+        // Подзаголовок не заходит под бейдж: при нехватке места шрифт уменьшается
+        val subtitlePaintFitted = TextPaint(subtitlePaint)
+        val subtitleText = "учета сырья и отгрузки готовой продукции"
+        val subtitleAvailW = (badgeLeft - MARGIN_X - headerGap).coerceAtLeast(220f)
+        var subtitleSize = subtitlePaint.textSize
+        while (subtitleSize > 14f && subtitlePaintFitted.measureText(subtitleText) > subtitleAvailW) {
+            subtitleSize -= 0.5f
+            subtitlePaintFitted.textSize = subtitleSize
+        }
+
+        canvas.drawText("ЖУРНАЛ", MARGIN_X, y + 48f, titlePaint)
+        canvas.drawText(subtitleText, MARGIN_X, y + 82f, subtitlePaintFitted)
+
         val badgeRect = RectF(badgeLeft, y + 10f, A4_WIDTH - MARGIN_X, y + 66f)
         // По требованию — без заливки: только контур
         strokePaint.color = accent
         strokePaint.strokeWidth = 1.6f
         canvas.drawRoundRect(badgeRect, 14f, 14f, strokePaint)
-        val badgeTextW = badgePaint.measureText(subtitleDateShift)
+        val badgeTextW = badgePaintFitted.measureText(subtitleDateShift)
         canvas.drawText(
             subtitleDateShift,
             badgeRect.centerX() - badgeTextW / 2f,
             badgeRect.centerY() + 8f,
-            badgePaint,
+            badgePaintFitted,
         )
 
         y += 108f

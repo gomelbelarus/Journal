@@ -493,6 +493,11 @@ object ShiftReportGenerator {
             makeTextLayout(text, paint, width)
 
         /** «Примечание»: первая строка обычная, вторая — жирная. */
+        /**
+         * «Примечание»: первая строка обычная, вторая — жирная. Признак берём по ключу
+         * РАЗДЕЛА (блока), а не по sectionKey записи: текстовые записи хранятся с ключом
+         * "other_transfers" и попадают в блок "note" только при сборке отчёта.
+         */
         fun isNoteSection(key: String?) = key == "note"
 
         // Подгоняем размер шрифта так, чтобы строка гарантированно уложилась в одну
@@ -532,6 +537,7 @@ object ShiftReportGenerator {
         var neededHeight = HEADER_TOP + 152f
         for (block in sectionBlocks) {
             val list = block.records
+            val noteBlock = isNoteSection(block.key)
             neededHeight += 54f
             if (block.lines.isNotEmpty()) {
                 var boxH = innerPadY * 2f
@@ -558,8 +564,8 @@ object ShiftReportGenerator {
                     if (hideCalcTitle) {
                         textH += makeTextLayout(boldTareClosing(shownNote), rowTitlePaint, rowTextW).height
                     } else {
-                        val titlePaint = if (isNoteSection(rec.sectionKey)) rowNotePaint else rowTitlePaint
-                        val notePaint = if (isNoteSection(rec.sectionKey)) rowTitlePaint else rowNotePaint
+                        val titlePaint = if (noteBlock) rowNotePaint else rowTitlePaint
+                        val notePaint = if (noteBlock) rowTitlePaint else rowNotePaint
                         textH += makeTextLayout(shownTitle, titlePaint, rowTextW).height
                         if (shownNote.isNotBlank()) {
                             textH += 6f + makeTextLayout(boldTareClosing(shownNote), notePaint, rowTextW).height
@@ -641,6 +647,7 @@ object ShiftReportGenerator {
         val sectionIconSize = 26
         for (block in sectionBlocks) {
             val list = block.records
+            val noteBlock = isNoteSection(block.key)
             val style = sectionStyleFor(block.key)
             val headerRect = RectF(MARGIN_X, y, A4_WIDTH - MARGIN_X, y + 44f)
             fillPaint.color = style.bg
@@ -707,14 +714,14 @@ object ShiftReportGenerator {
                     } else {
                         makeTextLayout(
                             shownTitle,
-                            if (isNoteSection(rec.sectionKey)) rowNotePaint else rowTitlePaint,
+                            if (noteBlock) rowNotePaint else rowTitlePaint,
                             rowTextW,
                         )
                     }
                     val nl = if (shownNote.isNotBlank()) {
                         makeTextLayout(
                             boldTareClosing(shownNote),
-                            if (hideCalcTitle || isNoteSection(rec.sectionKey)) rowTitlePaint else rowNotePaint,
+                            if (hideCalcTitle || noteBlock) rowTitlePaint else rowNotePaint,
                             rowTextW,
                         )
                     } else null

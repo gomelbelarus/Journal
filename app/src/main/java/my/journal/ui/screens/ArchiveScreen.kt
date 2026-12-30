@@ -2,6 +2,10 @@ package my.journal.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,6 +66,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -73,9 +80,11 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import my.journal.R
 import my.journal.data.JournalRecord
+import my.journal.data.DocumentStore
 import my.journal.data.RecordsStore
 import my.journal.model.ExportDirections
 import my.journal.model.ExportDisplay
+import my.journal.model.ExportPayload
 import my.journal.model.PotashDisplay
 import my.journal.model.TareFields
 import my.journal.model.ShiftSchedule
@@ -83,6 +92,7 @@ import my.journal.model.sectionTitleForKey
 import my.journal.report.ShiftReportGenerator
 import my.journal.ui.components.AnimatedDialog
 import my.journal.ui.components.AutoScaledText
+import my.journal.ui.components.DocumentViewerDialog
 import my.journal.ui.components.TransportPartBracket
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
@@ -111,6 +121,9 @@ fun ArchiveScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showClearDialog by remember { mutableStateOf(false) }
     var detailRecord by remember { mutableStateOf<JournalRecord?>(null) }
+    // Раскрытая карточка в листе предпросмотра и открытый документ записи
+    var expandedRecordId by remember { mutableStateOf<String?>(null) }
+    var viewerDocument by remember { mutableStateOf<String?>(null) }
 
     val items = store.archive
 
@@ -341,6 +354,7 @@ fun ArchiveScreen(
                                 shiftLabel = shiftName,
                                 onClick = {
                                     haptics.tap()
+                                    expandedRecordId = null
                                     detailRecord = record
                                 },
                                 onShare = {
@@ -388,13 +402,19 @@ fun ArchiveScreen(
                         ShiftReportGenerator.footerLines(openedSnapshot.createdAtMs)
                     }
 
+                    // Высота листа предпросмотра: на телефоне ~62 % экрана, чтобы раскрытая
+                    // карточка с фотографией документа читалась целиком
+                    val sheetMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.62f)
+                        .dp
+                        .coerceIn(s.dp(320f), s.dp(560f))
+
                     // Лист предпросмотра журнала (повторяет макет генерируемого PNG-отчёта)
                     Surface(
                         shape = RoundedCornerShape(s.dp(16f)),
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = s.dp(420f))
+                            .heightIn(max = sheetMaxHeight)
                             .clip(RoundedCornerShape(s.dp(16f)))
                             .border(
                                 width = 1.dp,
@@ -572,95 +592,19 @@ fun ArchiveScreen(
                                                             .offset(y = s.dp(-4f)),
                                                     )
                                                 }
-                                                Surface(
-                                                    shape = RoundedCornerShape(s.dp(10f)),
-                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .border(
-                                                            width = 1.dp,
-                                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                                            shape = RoundedCornerShape(s.dp(10f)),
-                                                        ),
-                                                ) {
-                                                    val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
-                                                        rec.title.trim().startsWith("РАСЧЁТ") &&
-                                                        rec.note.isNotBlank()
-                                                    val shownTitle: String
-                                                    val shownNote: String
-                                                    if (rec.sectionKey == "tare") {
-                                                        val (t, n) = TareFields.displayTexts(rec.title, rec.note)
-                                                        shownTitle = t
-                                                        shownNote = n
-                                                    } else {
-                                                        shownTitle = ExportDisplay.displayTitle(rec.sectionKey, rec.title)
-                                                        shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
-                                                    }
-                                                    val direction = remember(rec.payloadJson) {
-                                                        ExportDirections.fromPayload(rec.payloadJson)
-                                                    }
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(horizontal = s.dp(10f), vertical = s.dp(8f)),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    ) {
-                                                    Column(
-                                                        modifier = Modifier.weight(1f),
-                                                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                    ) {
-                                                        if (hideCalcTitle) {
-                                                            Text(
-                                                                text = shownNote,
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                color = MaterialTheme.colorScheme.onSurface,
-                                                            )
-                                                        } else {
-                                                            Text(
-                                                                text = shownTitle,
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = MaterialTheme.colorScheme.onSurface,
-                                                            )
-                                                            if (shownNote.isNotBlank()) {
-                                                                Text(
-                                                                    text = shownNote,
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-
-                                                        // Направление как в PNG: справа флаг, под ним страна
-                                                        if (direction != null) {
-                                                            Column(
-                                                                horizontalAlignment = Alignment.End,
-                                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                            ) {
-                                                                Image(
-                                                                    painter = painterResource(direction.flagRes),
-                                                                    contentDescription = direction.full,
-                                                                    modifier = Modifier
-                                                                        .width(s.dp(38f))
-                                                                        .height(s.dp(25f))
-                                                                        .border(
-                                                                            width = 0.5.dp,
-                                                                            color = MaterialTheme.colorScheme.outlineVariant,
-                                                                        ),
-                                                                )
-                                                                Text(
-                                                                    text = direction.full,
-                                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
-                                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                                    maxLines = 1,
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
+                                                ArchivePreviewRecord(
+                                                    record = rec,
+                                                    expanded = expandedRecordId == rec.id,
+                                                    onToggle = {
+                                                        haptics.tap()
+                                                        expandedRecordId = if (expandedRecordId == rec.id) null else rec.id
+                                                    },
+                                                    onOpenDocument = { name ->
+                                                        haptics.tap()
+                                                        viewerDocument = name
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                )
                                                 }
                                             }
                                         }
@@ -720,6 +664,16 @@ fun ArchiveScreen(
                 }
             }
         }
+    }
+
+
+    // Просмотр фотографии документа, прикреплённого к записи журнала
+    val openDocument = viewerDocument
+    if (openDocument != null) {
+        DocumentViewerDialog(
+            documentName = openDocument,
+            onDismiss = { viewerDocument = null },
+        )
     }
 
     if (showClearDialog) {
@@ -871,6 +825,211 @@ private fun ArchiveRecordCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Start,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Миниатюра фотографии документа для раскрытой карточки.
+ * Файл декодируется с понижением (inSampleSize), чтобы не держать в памяти снимок 3072 px.
+ */
+private fun loadDocumentThumb(context: Context, name: String): Bitmap? = runCatching {
+    val file = DocumentStore.fileFor(context, name)
+    if (!file.isFile) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= 320) sample *= 2
+    BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+}.getOrNull()
+
+/**
+ * Карточка записи в листе предпросмотра архива.
+ *
+ * Нажатие раскрывает карточку (анимация размера): снимаются ограничения на число строк,
+ * а прикреплённый к записи документ показывается миниатюрой и открывается на весь экран.
+ * Свёрнутая карточка помечает документ значком, чтобы о нём было видно сразу.
+ */
+@Composable
+private fun ArchivePreviewRecord(
+    record: JournalRecord,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onOpenDocument: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val s = LocalUiScale.current
+    val hideCalcTitle = record.sectionKey == "potash_warehouse" &&
+        record.title.trim().startsWith("РАСЧЁТ") &&
+        record.note.isNotBlank()
+    val shown = remember(record.sectionKey, record.title, record.note) {
+        if (record.sectionKey == "tare") {
+            TareFields.displayTexts(record.title, record.note)
+        } else {
+            ExportDisplay.displayTitle(record.sectionKey, record.title) to
+                PotashDisplay.displayNote(record.sectionKey, record.title, record.note)
+        }
+    }
+    val shownTitle = shown.first
+    val shownNote = shown.second
+    val direction = remember(record.payloadJson) { ExportDirections.fromPayload(record.payloadJson) }
+    val document = remember(record.payloadJson) { ExportPayload.document(record.payloadJson) }
+    val thumb = remember(document) { document?.let { loadDocumentThumb(context, it) } }
+    val maxLines = if (expanded) Int.MAX_VALUE else 2
+
+    Surface(
+        shape = RoundedCornerShape(s.dp(10f)),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier
+            .clip(RoundedCornerShape(s.dp(10f)))
+            .border(
+                width = 1.dp,
+                color = if (expanded) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                },
+                shape = RoundedCornerShape(s.dp(10f)),
+            )
+            .clickable(onClick = onToggle)
+            .animateContentSize(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = s.dp(10f), vertical = s.dp(8f)),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (hideCalcTitle) {
+                        Text(
+                            text = shownNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = maxLines,
+                        )
+                    } else {
+                        Text(
+                            text = shownTitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = maxLines,
+                        )
+                        if (shownNote.isNotBlank()) {
+                            Text(
+                                text = shownNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = maxLines,
+                            )
+                        }
+                    }
+                }
+
+                // Направление как в PNG: справа флаг, под ним страна
+                if (direction != null) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(direction.flagRes),
+                            contentDescription = direction.full,
+                            modifier = Modifier
+                                .width(s.dp(38f))
+                                .height(s.dp(25f))
+                                .border(
+                                    width = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                        )
+                        Text(
+                            text = direction.full,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+                } else if (document != null) {
+                    // Документ есть: помечаем значком, раскрытие покажет миниатюру
+                    Icon(
+                        painter = painterResource(R.drawable.ic_document),
+                        contentDescription = "Есть документ",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(s.dp(18f)),
+                    )
+                }
+            }
+
+            if (expanded) {
+                if (document != null) {
+                    val preview = thumb
+                    if (preview != null) {
+                        Image(
+                            bitmap = preview.asImageBitmap(),
+                            contentDescription = "Документ записи",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(s.dp(150f))
+                                .clip(RoundedCornerShape(s.dp(8f)))
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    shape = RoundedCornerShape(s.dp(8f)),
+                                )
+                                .clickable { onOpenDocument(document) },
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(s.dp(8f)))
+                            .clickable { onOpenDocument(document) }
+                            .padding(vertical = s.dp(4f)),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_document),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(s.dp(15f)),
+                        )
+                        Text(
+                            text = if (preview != null) "ОТКРЫТЬ ДОКУМЕНТ" else "ДОКУМЕНТ НЕ НАЙДЕН",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                            modifier = Modifier.size(s.dp(14f)),
+                        )
+                    }
+                }
+                Text(
+                    text = "НАЖМИТЕ, ЧТОБЫ СВЕРНУТЬ",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    maxLines = 1,
                 )
             }
         }

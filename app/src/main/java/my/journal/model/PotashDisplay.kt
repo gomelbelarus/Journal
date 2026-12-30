@@ -50,7 +50,8 @@ object PotashDisplay {
      * Единицу убираем только в первой части («ПРИХОД ТОНН · ХОППЕР · 5 ШТ» → «ПРИХОД · ХОППЕР · 5 ШТ»).
      */
     fun displayNote(sectionKey: String?, title: String, note: String): String {
-        if (sectionKey != SECTION_KEY) return RecordDisplay.grades(note)
+        // Отгрузка и фасовка: тара приводится к единому списку («1 ТРАФ» → «1 т. траф.»)
+        if (sectionKey != SECTION_KEY) return RecordDisplay.noteText(sectionKey, title, note)
         if (isCalcCard(sectionKey, title)) return RecordDisplay.grades(note)
         val parts = note.split(" · ")
         val head = NOTE_UNIT.replace(parts.first(), "")

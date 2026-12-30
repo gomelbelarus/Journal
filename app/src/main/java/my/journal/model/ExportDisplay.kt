@@ -30,7 +30,8 @@ object ExportDisplay {
     fun displayTitle(sectionKey: String?, title: String): String {
         val base = PotashDisplay.displayTitle(sectionKey, title)
         if (sectionKey !in EXPORT_SECTIONS) return base
-        return stripZeroUnits(base)
+        // «максим» → «Максим», «процесс» → «Процесс»
+        return RecordDisplay.capitalizePlacesInTitle(stripZeroUnits(base))
     }
 
     /**

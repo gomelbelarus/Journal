@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import my.journal.R
 import my.journal.model.ExportOptions
+import my.journal.model.RecordDisplay
 import my.journal.ui.theme.LocalUiScale
 
 data class PackingRecordFields(
@@ -68,7 +69,7 @@ fun parsePackingRecord(title: String, note: String): PackingRecordFields {
         ExportOptions.storagePlaces.firstOrNull { it.equals(p, ignoreCase = true) }
     }
     val packaging = allParts.firstNotNullOfOrNull { p ->
-        ExportOptions.packaging.firstOrNull { it.equals(p, ignoreCase = true) }
+        ExportOptions.packaging.firstOrNull { RecordDisplay.samePackaging(p, it) }
     }
     val qty = allParts.firstNotNullOfOrNull { part ->
         QUANTITY_TONNES_REGEX.matchEntire(part)?.groupValues?.get(1)
@@ -121,7 +122,8 @@ fun PackingRecordDialog(
         }
         val qtyDisplay = quantityRaw.trim().trimEnd(',', '.')
         val title = "${product!!}, ($qtyDisplay ${declineTonnes(qtyDisplay)}), ${storagePlace!!}"
-        val note = "${color!!}, ${packaging!!}".uppercase(RU_LOCALE)
+        // Примечание: цвет заглавными (как раньше), тара — из единого списка
+        val note = "${color!!.uppercase(RU_LOCALE)}, ${packaging!!}"
         onConfirm(title, note)
     }
 

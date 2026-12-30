@@ -195,7 +195,7 @@ fun parseExportRecord(title: String, note: String): ExportRecordFields {
         ExportOptions.places.firstOrNull { RecordDisplay.sameOption(p, it) }
     }
     val packaging = allParts.firstNotNullOfOrNull { p ->
-        ExportOptions.packaging.firstOrNull { RecordDisplay.sameOption(p, it) }
+        ExportOptions.packaging.firstOrNull { RecordDisplay.samePackaging(p, it) }
     }
 
     var transport: String? = null
@@ -352,7 +352,8 @@ fun ExportRecordDialog(
         }
         val qtyLabel = "($qtyDisplay ${declineTonnes(qtyDisplay)})"
         val title = "${product!!}, $transportDisplay, $qtyLabel, ${place!!}"
-        val note = "${color!!}, ${packaging!!}".uppercase(RU_LOCALE)
+        // Примечание: цвет заглавными (как раньше), тара — из единого списка
+        val note = "${color!!.uppercase(RU_LOCALE)}, ${packaging!!}"
         onConfirm(title, note, direction, document)
     }
 

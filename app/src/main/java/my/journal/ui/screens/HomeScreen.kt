@@ -183,8 +183,12 @@ private fun PortraitPhoneLayout(
         // чтобы карточка даты/смены НИКОГДА не сжималась и не обрезалась.
         val topReserve = ((if (isShort) 128f else 148f) * fontScale.coerceAtMost(1.25f)).dp
         val animReserve = if (isShort) 110.dp else 148.dp
-        val buttonsAvail = (totalH - vPad * 2 - topReserve - animReserve - sectionGap * 2).coerceAtLeast(290.dp)
-        val buttonHeight = ((buttonsAvail - spacing * 6) / 7f).coerceIn(42.dp, 58.dp)
+        // Кнопки занимают не больше реально доступного места: на низком экране
+        // высота кнопок уменьшается, а карточка анимации (weight(1f)) забирает остаток —
+        // так нижний ряд кнопок никогда не уезжает за пределы экрана.
+        val buttonsAvail = (totalH - vPad * 2 - topReserve - animReserve - sectionGap * 2)
+            .coerceAtLeast(0.dp)
+        val buttonHeight = ((buttonsAvail - spacing * 6) / 7f).coerceIn(40.dp, 58.dp)
 
         Column(
             modifier = Modifier

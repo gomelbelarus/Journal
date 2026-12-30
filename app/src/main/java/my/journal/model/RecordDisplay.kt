@@ -96,7 +96,7 @@ object RecordDisplay {
         val head = buildString {
             append(grades(product ?: parts.firstOrNull().orEmpty()))
             quantity?.let { qty ->
-                val label = tonnesLabel(it)
+                val label = tonnesLabel(qty)
                 if (label.isNotEmpty()) append(" ($label)")
             }
             place?.let { append(", из $it") }

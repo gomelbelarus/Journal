@@ -516,7 +516,7 @@ private fun ExportCreationDemo(modifier: Modifier = Modifier) {
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         AutoScaledText(
-                            text = "16-16-16 · 10 · 690 т",
+                            text = "16:16:16 · 10 · 690 т",
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = (w * 0.044f).coerceIn(8f, 13f).sp,
@@ -601,7 +601,7 @@ private fun ExportCreationDemo(modifier: Modifier = Modifier) {
                         ) {
                             MiniFieldBox(
                                 label = "марка",
-                                value = "16-16-16",
+                                value = "16:16:16",
                                 fill = fBrand,
                                 modifier = Modifier.weight(1f),
                             )

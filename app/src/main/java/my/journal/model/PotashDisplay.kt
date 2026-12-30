@@ -30,7 +30,7 @@ object PotashDisplay {
 
     /** Название карточки для показа: для склада хлористого калия без «т» / «тонн». */
     fun displayTitle(sectionKey: String?, title: String): String {
-        if (sectionKey != SECTION_KEY) return title
+        if (sectionKey != SECTION_KEY) return RecordDisplay.grades(title)
         if (isCalcCard(sectionKey, title)) return title
         if (!title.contains('(')) return title
         return TITLE_UNIT.replace(title) { ")" }
@@ -50,12 +50,13 @@ object PotashDisplay {
      * Единицу убираем только в первой части («ПРИХОД ТОНН · ХОППЕР · 5 ШТ» → «ПРИХОД · ХОППЕР · 5 ШТ»).
      */
     fun displayNote(sectionKey: String?, title: String, note: String): String {
-        if (sectionKey != SECTION_KEY) return note
-        if (isCalcCard(sectionKey, title)) return note
+        if (sectionKey != SECTION_KEY) return RecordDisplay.grades(note)
+        if (isCalcCard(sectionKey, title)) return RecordDisplay.grades(note)
         val parts = note.split(" · ")
         val head = NOTE_UNIT.replace(parts.first(), "")
         val cleanedHead = if (head.isBlank()) parts.first() else head
         val cleaned = (listOf(cleanedHead) + parts.drop(1)).joinToString(" · ")
-        return if (cleaned.isBlank()) note else cleaned
+        val result = if (cleaned.isBlank()) note else cleaned
+        return RecordDisplay.grades(result)
     }
 }

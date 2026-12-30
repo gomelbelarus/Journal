@@ -15,15 +15,15 @@ object TareOptions {
 
     val markings: List<String> = listOf(
         "чистая тара",
-        "8-15-30",
-        "8-24-24",
-        "8-19-29",
-        "10-20-20",
-        "5-17-36",
-        "5-16-35",
-        "16-16-16",
-        "15-15-15",
-        "7-16-32",
+        "8:15:30",
+        "8:24:24",
+        "8:19:29",
+        "10:20:20",
+        "5:17:36",
+        "5:16:35",
+        "16:16:16",
+        "15:15:15",
+        "7:16:32",
     )
 }
 
@@ -31,7 +31,7 @@ object TareOptions {
  * Запись раздела «ТАРА» (биг-бэги и мешки).
  *
  * Алгоритм: конечный остаток = первичный остаток + приход − расход − брак.
- * Хранение: title = «1 тонна · 8-15-30», note = «ОСТ 100 · ПРИХОД 20 · РАСХОД 5 · БРАК 2 · ИТОГ 113».
+ * Хранение: title = «1 тонна · 8:15:30», note = «ОСТ 100 · ПРИХОД 20 · РАСХОД 5 · БРАК 2 · КОНЕЧНЫЙ ОСТАТОК 113».
  * В PNG-отчёте «брак» отдельно не выводится — он прибавляется к расходу (тоже расход, в штуках).
  */
 data class TareFields(
@@ -53,26 +53,34 @@ data class TareFields(
     fun storedTitle(): String = listOfNotNull(volume, marking).joinToString(" · ")
 
     fun storedNote(): String =
-        "ОСТ $openingInt · ПРИХОД $incomingInt · РАСХОД $outgoingInt · БРАК $defectInt · ИТОГ $closingInt"
+        "ОСТ $openingInt · ПРИХОД $incomingInt · РАСХОД $outgoingInt · БРАК $defectInt · КОНЕЧНЫЙ ОСТАТОК $closingInt"
 
-    /** Строка для PNG-отчёта: без «брак» — он уже включён в расход. */
+    /**
+     * Текст для карточки и PNG-отчёта: без «брак» — он уже включён в расход.
+     * Конечный остаток вынесен на вторую строку и печатается жирным.
+     */
     fun reportNote(): String =
-        "ОСТ: $openingInt ШТ · ПРИХОД: $incomingInt ШТ · РАСХОД: ${outgoingInt + defectInt} ШТ · ИТОГ: $closingInt ШТ"
+        "ОСТ: $openingInt ШТ · ПРИХОД: $incomingInt ШТ · РАСХОД: ${outgoingInt + defectInt} ШТ\n" +
+            "КОНЕЧНЫЙ ОСТАТОК: $closingInt ШТ"
 
-    fun reportTitle(): String = storedTitle()
+    fun reportTitle(): String = RecordDisplay.grades(storedTitle())
 
     companion object {
         private val RU = Locale("ru", "RU")
-        private val STORED_PART = Regex("""^(ОСТ|ПРИХОД|РАСХОД|БРАК|ИТОГ)[\s:]+(-?\d+)""", RegexOption.IGNORE_CASE)
+        /** Понимает и новый «КОНЕЧНЫЙ ОСТАТОК», и старый «ИТОГ». */
+        private val STORED_PART = Regex(
+            """^(ОСТ|ПРИХОД|РАСХОД|БРАК|ИТОГ|КОНЕЧНЫЙ\s+ОСТАТОК)[\s:]+(-?\d+)""",
+            RegexOption.IGNORE_CASE,
+        )
 
         /** Разбирает сохранённую запись (для редактирования). */
         fun parse(title: String, note: String): TareFields {
             val titleParts = title.split(" · ").map { it.trim() }
             val volume = titleParts.firstNotNullOfOrNull { p ->
-                TareOptions.volumes.firstOrNull { it.equals(p, ignoreCase = true) }
+                TareOptions.volumes.firstOrNull { RecordDisplay.sameOption(p, it) }
             }
             val marking = titleParts.firstNotNullOfOrNull { p ->
-                TareOptions.markings.firstOrNull { it.equals(p, ignoreCase = true) }
+                TareOptions.markings.firstOrNull { RecordDisplay.sameOption(p, it) }
             }
             val values = mutableMapOf<String, String>()
             note.split(" · ").forEach { part ->
@@ -94,7 +102,11 @@ data class TareFields(
         fun displayTexts(recordTitle: String, recordNote: String): Pair<String, String> {
             val f = parse(recordTitle, recordNote)
             val hasParsed = f.volume != null || f.marking != null
-            return if (hasParsed) f.reportTitle() to f.reportNote() else recordTitle to recordNote
+            return if (hasParsed) {
+                f.reportTitle() to f.reportNote()
+            } else {
+                RecordDisplay.grades(recordTitle) to RecordDisplay.grades(recordNote)
+            }
         }
     }
 }

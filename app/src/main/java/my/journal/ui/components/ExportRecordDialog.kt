@@ -62,6 +62,7 @@ import kotlinx.coroutines.withContext
 import my.journal.R
 import my.journal.data.DocumentStore
 import my.journal.model.ExportDirections
+import my.journal.model.RecordDisplay
 import my.journal.model.ExportOptions
 import my.journal.ui.theme.LocalUiScale
 
@@ -165,7 +166,7 @@ private fun matchBaseTransport(raw: String): String? {
         lower in listOf("хоппер", "хоппера", "хопперов") -> "хоппер"
         lower in listOf("автотранспорт", "автотранспорта") -> "автотранспорт"
         lower in listOf("танк", "танка", "танков") -> "танк"
-        else -> ExportOptions.transports.firstOrNull { it.equals(lower, ignoreCase = true) }
+        else -> ExportOptions.transports.firstOrNull { RecordDisplay.sameOption(lower, it) }
     }
 }
 
@@ -185,16 +186,16 @@ fun parseExportRecord(title: String, note: String): ExportRecordFields {
         .filter { it.isNotEmpty() }
 
     val product = allParts.firstNotNullOfOrNull { p ->
-        ExportOptions.products.firstOrNull { it.equals(p, ignoreCase = true) }
+        ExportOptions.products.firstOrNull { RecordDisplay.sameOption(p, it) }
     }
     val color = allParts.firstNotNullOfOrNull { p ->
-        ExportOptions.colors.firstOrNull { it.equals(p, ignoreCase = true) }
+        ExportOptions.colors.firstOrNull { RecordDisplay.sameOption(p, it) }
     }
     val place = allParts.firstNotNullOfOrNull { p ->
-        ExportOptions.places.firstOrNull { it.equals(p, ignoreCase = true) }
+        ExportOptions.places.firstOrNull { RecordDisplay.sameOption(p, it) }
     }
     val packaging = allParts.firstNotNullOfOrNull { p ->
-        ExportOptions.packaging.firstOrNull { it.equals(p, ignoreCase = true) }
+        ExportOptions.packaging.firstOrNull { RecordDisplay.sameOption(p, it) }
     }
 
     var transport: String? = null

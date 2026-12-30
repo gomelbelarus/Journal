@@ -29,6 +29,7 @@ import my.journal.model.ExportDisplay
 import my.journal.model.ExportDirections
 import my.journal.model.PotashDisplay
 import my.journal.model.PotashOptions
+import my.journal.model.RecordDisplay
 import my.journal.model.TareFields
 import my.journal.model.ShiftInfo
 import my.journal.model.ShiftSchedule
@@ -187,6 +188,27 @@ object ShiftReportGenerator {
 
     /** Кэш QR-кода (генерируется один раз за запуск). */
     private val qrCache = mutableMapOf<String, Bitmap>()
+
+    /**
+     * Текст карточки для отчёта: у отгрузки (экспорт и РБ) — две строки,
+     * у тары — остатки и конечный остаток, у остальных разделов — как раньше.
+     */
+    private fun displayTextsOf(rec: JournalRecord): Pair<String, String> = when (rec.sectionKey) {
+        "tare" -> TareFields.displayTexts(rec.title, rec.note)
+        "export", "local_rb" -> RecordDisplay.exportLines(rec.title, rec.note)
+        else -> ExportDisplay.displayTitle(rec.sectionKey, rec.title) to
+            PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
+    }
+
+    /** «КОНЕЧНЫЙ ОСТАТОК: 57 ШТ» в записи тары — жирным шрифтом. */
+    private fun boldTareClosing(note: String): CharSequence {
+        val key = "КОНЕЧНЫЙ ОСТАТОК"
+        val index = note.lastIndexOf(key)
+        if (index < 0) return note
+        return SpannableString(note).apply {
+            setSpan(StyleSpan(Typeface.BOLD), index, note.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
 
     /**
      * «конечный остаток: 1403,07 т» в строке склада хлористого калия — жирным шрифтом.
@@ -435,10 +457,11 @@ object ShiftReportGenerator {
             color = Color.BLACK
             textSize = 19f
         }
-        // Карточка склада хлористого калия: мелкий не жирный текст, чтобы остатки влезали в одну строку
+        // Карточка склада хлористого калия: крупный текст, который подгоняется по ширине
+        // карточки (makeFittedLayout), поэтому остатки заполняют строку и не переносятся
         val potashNotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
-            textSize = 17f
+            textSize = 23f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
         // Подпись страны под флагом в блоке направления
@@ -460,11 +483,17 @@ object ShiftReportGenerator {
         val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
         // Предварительный расчёт высоты, чтобы ни одна строка не обрезалась при большом числе записей
-        fun makeLayout(text: String, paint: TextPaint, width: Int): StaticLayout =
+        fun makeTextLayout(text: CharSequence, paint: TextPaint, width: Int): StaticLayout =
             StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(100))
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setLineSpacing(4f, 1.0f)
                 .build()
+
+        fun makeLayout(text: String, paint: TextPaint, width: Int): StaticLayout =
+            makeTextLayout(text, paint, width)
+
+        /** «Примечание»: первая строка обычная, вторая — жирная. */
+        fun isNoteSection(key: String?) = key == "note"
 
         // Подгоняем размер шрифта так, чтобы строка гарантированно уложилась в одну
         fun makeFittedLayout(text: CharSequence, paint: TextPaint, width: Int, minSize: Float = 11f): StaticLayout {
@@ -518,16 +547,7 @@ object ShiftReportGenerator {
                     val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
                         rec.title.trim().startsWith("РАСЧЁТ") &&
                         rec.note.isNotBlank()
-                    val shownTitle: String
-                    val shownNote: String
-                    if (rec.sectionKey == "tare") {
-                        val (t, n) = TareFields.displayTexts(rec.title, rec.note)
-                        shownTitle = t
-                        shownNote = n
-                    } else {
-                        shownTitle = ExportDisplay.displayTitle(rec.sectionKey, rec.title)
-                        shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
-                    }
+                    val (shownTitle, shownNote) = displayTextsOf(rec)
                     val direction = exportDirectionOf(rec)
                     val isPart = ExportDisplay.isPartOfTransport(rec.sectionKey, rec.title)
                     val rowTextW = (
@@ -536,11 +556,13 @@ object ShiftReportGenerator {
                         ).toInt()
                     var textH = 0f
                     if (hideCalcTitle) {
-                        textH += makeLayout(shownNote, rowTitlePaint, rowTextW).height
+                        textH += makeTextLayout(boldTareClosing(shownNote), rowTitlePaint, rowTextW).height
                     } else {
-                        textH += makeLayout(shownTitle, rowTitlePaint, rowTextW).height
+                        val titlePaint = if (isNoteSection(rec.sectionKey)) rowNotePaint else rowTitlePaint
+                        val notePaint = if (isNoteSection(rec.sectionKey)) rowTitlePaint else rowNotePaint
+                        textH += makeTextLayout(shownTitle, titlePaint, rowTextW).height
                         if (shownNote.isNotBlank()) {
-                            textH += 6f + makeLayout(shownNote, rowNotePaint, rowTextW).height
+                            textH += 6f + makeTextLayout(boldTareClosing(shownNote), notePaint, rowTextW).height
                         }
                     }
                     val dirH = direction?.let { DIR_FLAG_H + 6f + dirCaptionLayout(it.full).height } ?: 0f
@@ -648,16 +670,7 @@ object ShiftReportGenerator {
                     val hideCalcTitle = rec.sectionKey == "potash_warehouse" &&
                         rec.title.trim().startsWith("РАСЧЁТ") &&
                         rec.note.isNotBlank()
-                    val shownTitle: String
-                    val shownNote: String
-                    if (rec.sectionKey == "tare") {
-                        val (t, n) = TareFields.displayTexts(rec.title, rec.note)
-                        shownTitle = t
-                        shownNote = n
-                    } else {
-                        shownTitle = ExportDisplay.displayTitle(rec.sectionKey, rec.title)
-                        shownNote = PotashDisplay.displayNote(rec.sectionKey, rec.title, rec.note)
-                    }
+                    val (shownTitle, shownNote) = displayTextsOf(rec)
                     val direction = exportDirectionOf(rec)
                     val isPart = ExportDisplay.isPartOfTransport(rec.sectionKey, rec.title)
                     val cardLeft = MARGIN_X + if (isPart) PART_INDENT else 0f
@@ -665,9 +678,21 @@ object ShiftReportGenerator {
                         textW - (if (isPart) PART_INDENT else 0f) -
                             (if (direction != null) DIR_BLOCK_W + 14f else 0f)
                         ).toInt()
-                    val tl = if (hideCalcTitle) null else makeLayout(shownTitle, rowTitlePaint, rowTextW)
+                    val tl = if (hideCalcTitle) {
+                        null
+                    } else {
+                        makeTextLayout(
+                            shownTitle,
+                            if (isNoteSection(rec.sectionKey)) rowNotePaint else rowTitlePaint,
+                            rowTextW,
+                        )
+                    }
                     val nl = if (shownNote.isNotBlank()) {
-                        makeLayout(shownNote, if (hideCalcTitle) rowTitlePaint else rowNotePaint, rowTextW)
+                        makeTextLayout(
+                            boldTareClosing(shownNote),
+                            if (hideCalcTitle || isNoteSection(rec.sectionKey)) rowTitlePaint else rowNotePaint,
+                            rowTextW,
+                        )
                     } else null
                     val textH = ((tl?.height ?: 0) +
                         (if (tl != null && nl != null) 6f else 0f) +

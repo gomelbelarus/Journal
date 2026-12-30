@@ -3,6 +3,7 @@ package my.journal.analytics
 import my.journal.data.JournalRecord
 import my.journal.model.ExportPayload
 import my.journal.model.PotashOptions
+import my.journal.model.RecordDisplay
 import my.journal.model.TareFields
 import my.journal.report.ShiftReportGenerator
 import my.journal.ui.components.parseExportRecord
@@ -304,7 +305,8 @@ object ShiftAnalytics {
                     val sectionDetail = detail(badge = badge, direction = directionShort)
                     if (isExport) exportRecords += sectionDetail else rbRecords += sectionDetail
 
-                    f.product?.let { marca ->
+                    f.product?.let { raw ->
+                        val marca = RecordDisplay.grades(raw)
                         val b = bucket(products, marca)
                         b.tonnes += tonnes
                         b.units += units

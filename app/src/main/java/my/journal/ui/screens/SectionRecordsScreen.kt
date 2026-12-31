@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -767,31 +769,38 @@ private fun EmptyRecordsState(
     modifier: Modifier = Modifier,
     description: String? = null,
 ) {
+    val s = LocalUiScale.current
+    val iconBox = if (s.isCompactHeight) 52f else 64f
     Column(
-        modifier = modifier.padding(horizontal = 24.dp),
+        // Прокрутка: на малой высоте (альбомная ориентация, разложенные складные
+        // телефоны) длинная подсказка не обрезается, а прокручивается.
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = s.dp(12f)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(64.dp),
+            modifier = Modifier.size(s.dp(iconBox)),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     painter = painterResource(iconRes),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(s.dp(iconBox * 0.47f)),
                 )
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(s.dp(if (s.isCompactHeight) 10f else 16f)))
         Text(
-            text = "Записей пока нет",
+            text = if (description != null) "Нет данных для расчёта" else "Записей пока нет",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
@@ -800,6 +809,8 @@ private fun EmptyRecordsState(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
+            // На планшете/в альбомной ориентации строки не растягиваем на всю ширину
+            modifier = Modifier.widthIn(max = 520.dp),
         )
     }
 }
@@ -948,23 +959,31 @@ private fun SwipeableRecordCard(
                 verticalArrangement = Arrangement.spacedBy(s.dp(if (isCalcCard) 6f else 3f), Alignment.CenterVertically),
             ) {
                 if (percentLabel != null) {
-                    // Заполняемость склада на конец смены — крупно по центру карточки расчёта
-                    Text(
+                    // Заполняемость склада на конец смены — крупно по центру карточки расчёта.
+                    // Размер шрифта масштабируется по экрану и ужимается под ширину карточки,
+                    // чтобы «100 %» не обрезалось на узких/складных экранах.
+                    AutoScaledText(
                         text = percentLabel,
                         style = MaterialTheme.typography.headlineSmall.copy(
-                            fontSize = 26.sp,
-                            lineHeight = 30.sp,
+                            fontSize = (26f * s.font).sp,
+                            lineHeight = (30f * s.font).sp,
                         ),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
+                        minFontSize = 13.sp,
+                        maxSteps = 12,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 AutoScaledText(
                     text = shownTitle,
                     style = if (isCalcCard) {
-                        MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 22.sp)
+                        MaterialTheme.typography.titleMedium.copy(
+                            fontSize = (18f * s.font).sp,
+                            lineHeight = (22f * s.font).sp,
+                        )
                     } else {
                         MaterialTheme.typography.titleMedium
                     },

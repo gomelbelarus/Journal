@@ -7,7 +7,7 @@
 import pathlib
 import sys
 
-MAX_APK_MB = 12.0
+MAX_APK_MB = 4.0
 MAX_LINE = 220
 problems = []
 

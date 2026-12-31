@@ -131,6 +131,9 @@ android {
                 "/META-INF/{AL2.0,LGPL2.1}",
                 "/META-INF/*.version",
                 "/META-INF/com/**",
+                "META-INF/com/**",
+                "/kotlin-tooling-metadata.json",
+                "kotlin-tooling-metadata.json",
                 "/META-INF/version-control-info.textproto",
                 "/META-INF/*.kotlin_module",
                 "DebugProbesKt.bin",
@@ -147,7 +150,6 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")

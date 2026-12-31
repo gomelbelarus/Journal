@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Журнал</string>
-    <string name="app_subtitle">учета сырья и отгрузки готовой продукции</string>
     <string name="tile_label">Журнал</string>
     <string name="tile_subtitle">Открыть</string>
 
@@ -13,22 +12,15 @@
     <string name="btn_other_transfers">ПРОЧИЕ ПЕРЕМЕЩЕНИЯ</string>
     <string name="btn_tare">ТАРА</string>
     <string name="btn_archive">АРХИВ ЖУРНАЛОВ</string>
-    <string name="btn_settings">НАСТРОЙКИ</string>
-    <string name="btn_share">ПОДЕЛИТЬСЯ</string>
-    <string name="btn_analytics">АНАЛИТИКА</string>
 
     <!-- Кнопки разделов -->
     <string name="btn_add_record">ДОБАВИТЬ ЗАПИСЬ</string>
     <string name="btn_clear_all">ОЧИСТИТЬ ВСЁ</string>
     <string name="btn_text_record">ТЕКСТОВАЯ ЗАПИСЬ</string>
-    <string name="btn_guide">ОЗНАКОМЛЕНИЕ</string>
 
     <!-- Поделиться -->
-    <string name="share_chooser_title">Поделиться приложением «Журнал»</string>
-    <string name="share_text">Приложение «Журнал» (my.journal) — учёт отгрузки на экспорт, отгрузки по РБ, склада хлористого калия и прочих перемещений.</string>
 
     <!-- Обновления -->
-    <string name="update_check_btn">ПРОВЕРИТЬ ОБНОВЛЕНИЯ</string>
     <string name="update_up_to_date">ЭТА ВЕРСИЯ АКТУАЛЬНА</string>
     <string name="update_check_error">НЕВОЗМОЖНО ПРОВЕРИТЬ</string>
 

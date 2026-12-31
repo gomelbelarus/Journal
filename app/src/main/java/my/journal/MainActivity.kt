@@ -171,7 +171,6 @@ class MainActivity : ComponentActivity() {
                 ) { screen ->
                     when (screen) {
                         AppScreen.Home -> HomeScreen(
-                            animationsEnabled = settings.animationsEnabled,
                             store = recordsStore,
                             onNavigate = ::navigateTo,
                             onShare = { shareApp() },

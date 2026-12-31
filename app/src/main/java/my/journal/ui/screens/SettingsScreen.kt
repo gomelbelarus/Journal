@@ -187,8 +187,8 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .padding(horizontal = s.dp(16f), vertical = s.dp(6f)),
-                verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                    .padding(horizontal = s.dp(16f), vertical = s.dp(4f)),
+                verticalArrangement = Arrangement.spacedBy(s.dp(7f)),
             ) {
                 // Состояние: версия, резервная копия и напоминание — как в варианте S2
 
@@ -225,19 +225,6 @@ fun SettingsScreen(
                         onCheckedChange = {
                             haptics.toggle(it)
                             onSettingsChange(settings.copy(dynamicColor = it))
-                        },
-                    )
-                }
-
-                // Интерфейс (режим для правши включён постоянно и убран из настроек)
-                SettingsCard(title = "Интерфейс") {
-                    SwitchRow(
-                        title = "Анимация транспорта",
-                        subtitle = "Полувагоны и грузовые машины (вид сверху)",
-                        checked = settings.animationsEnabled,
-                        onCheckedChange = {
-                            haptics.toggle(it)
-                            onSettingsChange(settings.copy(animationsEnabled = it))
                         },
                     )
                 }
@@ -586,8 +573,8 @@ private fun SettingsCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = s.dp(16f), vertical = s.dp(12f)),
-            verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
+            modifier = Modifier.padding(horizontal = s.dp(14f), vertical = s.dp(9f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
             horizontalAlignment = Alignment.Start,
         ) {
             AutoScaledText(
@@ -686,6 +673,6 @@ private fun SettingsGroupHeader(text: String) {
         style = MaterialTheme.typography.labelSmall,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = s.dp(6f), top = s.dp(2f)),
+        modifier = Modifier.padding(start = s.dp(6f)),
     )
 }

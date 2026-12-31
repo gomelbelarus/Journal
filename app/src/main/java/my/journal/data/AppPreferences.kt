@@ -17,7 +17,6 @@ enum class ThemeMode(val storageValue: String, val label: String) {
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
-    val animationsEnabled: Boolean = true,
 )
 
 class AppPreferences(context: Context) {
@@ -26,14 +25,12 @@ class AppPreferences(context: Context) {
     fun load(): AppSettings = AppSettings(
         themeMode = ThemeMode.fromStorage(prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.storageValue)),
         dynamicColor = prefs.getBoolean(KEY_DYNAMIC_COLOR, true),
-        animationsEnabled = prefs.getBoolean(KEY_ANIMATIONS, true),
     )
 
     fun save(settings: AppSettings) {
         prefs.edit()
             .putString(KEY_THEME_MODE, settings.themeMode.storageValue)
             .putBoolean(KEY_DYNAMIC_COLOR, settings.dynamicColor)
-            .putBoolean(KEY_ANIMATIONS, settings.animationsEnabled)
             .apply()
     }
 
@@ -47,7 +44,6 @@ class AppPreferences(context: Context) {
         const val PREFS_NAME = "journal_prefs"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
-        const val KEY_ANIMATIONS = "animations_enabled"
         const val KEY_HIGHLIGHT_V1_1_SHOWN = "highlight_v1_1_shown"
     }
 }

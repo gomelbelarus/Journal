@@ -30,13 +30,14 @@ data class SectionMeta(
 )
 
 /**
- * Порядок кнопок на главном экране:
+ * Порядок кнопок на главном экране и в листе «Новая запись»:
  * 1. Отгрузка на экспорт
  * 2. Отгрузка по РБ
- * 3. Фасовка на площадки (под «Отгрузка по РБ»)
- * 4. Склад хлористого калия
- * 5. Прочие перемещения и Тара (в одной строке)
- * 6. Архив журналов (под ними)
+ * 3. Фасовка на площадки (сразу после «Отгрузки по РБ»)
+ * 4. Тара (сразу после фасовки)
+ * 5. Склад хлористого калия
+ * 6. Прочие перемещения (одна кнопка, перед архивами)
+ * 7. Архив журналов (последним)
  */
 val MainSections: List<SectionMeta> = listOf(
     SectionMeta(
@@ -61,6 +62,13 @@ val MainSections: List<SectionMeta> = listOf(
         hintText = "Например: площадка 2, партия биг-бэгов",
     ),
     SectionMeta(
+        screen = AppScreen.Tare,
+        key = "tare",
+        titleRes = R.string.btn_tare,
+        iconRes = R.drawable.ic_tare,
+        hintText = "Биг-бэги и мешки: объём, маркировка и остатки в штуках",
+    ),
+    SectionMeta(
         screen = AppScreen.PotashWarehouse,
         key = "potash_warehouse",
         titleRes = R.string.btn_potash_warehouse,
@@ -73,13 +81,6 @@ val MainSections: List<SectionMeta> = listOf(
         titleRes = R.string.btn_other_transfers,
         iconRes = R.drawable.ic_transfer,
         hintText = "Например: перемещение между площадками",
-    ),
-    SectionMeta(
-        screen = AppScreen.Tare,
-        key = "tare",
-        titleRes = R.string.btn_tare,
-        iconRes = R.drawable.ic_tare,
-        hintText = "Биг-бэги и мешки: объём, маркировка и остатки в штуках",
     ),
     SectionMeta(
         screen = AppScreen.Archive,

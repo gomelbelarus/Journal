@@ -71,7 +71,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import my.journal.BuildConfig
 import my.journal.R
 import my.journal.data.AppSettings
 import my.journal.data.BackupSchedule
@@ -192,7 +191,6 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
             ) {
                 // Состояние: версия, резервная копия и напоминание — как в варианте S2
-                SettingsStateStrip(store = store)
 
                 SettingsGroupHeader("ВИД")
 
@@ -690,74 +688,4 @@ private fun SettingsGroupHeader(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = s.dp(6f), top = s.dp(2f)),
     )
-}
-
-/**
- * Строка состояния: версия приложения, когда делали резервную копию и сколько
- * осталось до напоминания. Даёт ответ на «всё ли в порядке» без захода в разделы.
- */
-@Composable
-private fun SettingsStateStrip(store: RecordsStore) {
-    val s = LocalUiScale.current
-    val context = LocalContext.current
-    val daysSince = BackupSchedule.daysSinceLastBackup(context)
-    val progress = when {
-        daysSince < 0 -> 0f
-        else -> (daysSince.toFloat() / BackupSchedule.INTERVAL_DAYS).coerceIn(0f, 1f)
-    }
-    val left = (BackupSchedule.INTERVAL_DAYS - daysSince).coerceAtLeast(0)
-
-    Surface(
-        shape = RoundedCornerShape(s.dp(18f)),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(s.dp(14f)),
-            verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
-        ) {
-            AutoScaledText(
-                text = "ВЕРСИЯ ${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 1,
-            )
-            Text(
-                text = BackupSchedule.statusText(context),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-            )
-            Text(
-                text = "архив: ${store.archive.size} смен · журнал: ${store.records.size} записей",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = s.dp(4f))
-                    .height(s.dp(5f))
-                    .clip(RoundedCornerShape(s.dp(3f)))
-                    .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress.coerceAtLeast(0.02f))
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(s.dp(3f)))
-                        .background(MaterialTheme.colorScheme.primary),
-                )
-            }
-            Text(
-                text = if (daysSince < 0) {
-                    "копию ещё не делали"
-                } else {
-                    "до напоминания $left дн."
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-            )
-        }
-    }
 }

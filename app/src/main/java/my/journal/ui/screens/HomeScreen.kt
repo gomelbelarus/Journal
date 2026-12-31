@@ -25,7 +25,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,7 +94,7 @@ import my.journal.update.UpdateState
  */
 @Composable
 fun HomeScreen(
-    @Suppress("UNUSED_PARAMETER") animationsEnabled: Boolean,
+    animationsEnabled: Boolean,
     store: RecordsStore,
     onNavigate: (AppScreen) -> Unit,
     onShare: () -> Unit,
@@ -125,6 +136,7 @@ fun HomeScreen(
                 Box(modifier = Modifier.weight(1f)) {
                     if (wide) {
                         WideLayout(
+                            animationsEnabled = animationsEnabled,
                             shiftInfo = shiftInfo,
                             snapshot = snapshot,
                             updateNotice = updateState,
@@ -135,6 +147,7 @@ fun HomeScreen(
                         )
                     } else {
                         PhoneLayout(
+                            animationsEnabled = animationsEnabled,
                             shiftInfo = shiftInfo,
                             snapshot = snapshot,
                             updateNotice = updateState,
@@ -262,6 +275,7 @@ private data class HomeTile(
 
 @Composable
 private fun PhoneLayout(
+    animationsEnabled: Boolean,
     shiftInfo: ShiftInfo,
     snapshot: HomeSnapshot,
     updateNotice: UpdateState,
@@ -274,11 +288,21 @@ private fun PhoneLayout(
     val haptics = rememberHaptics()
     val tiles = remember(snapshot) { buildTiles(snapshot) }
 
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    // Свободное место по высоте отдаём полосе «движение смены»: контент прокручивается
+    // сверху, полоса занимает остаток — пустоты внизу больше нет.
+    val laneHeight = (maxHeight * 0.17f).coerceIn(56.dp, 150.dp)
+    val showLane = maxHeight > 470.dp
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(horizontal = s.dp(16f), vertical = s.dp(8f)),
+        verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
+    ) {
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
     ) {
         HeaderRow(onShare = onShare)
@@ -314,7 +338,16 @@ private fun PhoneLayout(
         }
 
         PrimaryAction(text = "+ НОВАЯ ЗАПИСЬ", onClick = { haptics.confirm(); onAdd() })
-        Spacer(modifier = Modifier.height(s.dp(4f)))
+        Spacer(modifier = Modifier.height(s.dp(2f)))
+    }
+        if (showLane) {
+            TransportLane(
+                animationsEnabled = animationsEnabled,
+                snapshot = snapshot,
+                modifier = Modifier.height(laneHeight),
+            )
+        }
+    }
     }
 }
 
@@ -322,6 +355,7 @@ private fun PhoneLayout(
 
 @Composable
 private fun WideLayout(
+    animationsEnabled: Boolean,
     shiftInfo: ShiftInfo,
     snapshot: HomeSnapshot,
     updateNotice: UpdateState,
@@ -357,6 +391,11 @@ private fun WideLayout(
         Column(
             modifier = Modifier
                 .weight(0.62f)
+                .fillMaxSize(),
+        ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
         ) {
@@ -395,6 +434,15 @@ private fun WideLayout(
                     )
                 }
             }
+        }
+            TransportLane(
+                animationsEnabled = animationsEnabled,
+                snapshot = snapshot,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(s.dp(96f))
+                    .padding(top = s.dp(10f)),
+            )
         }
     }
 }
@@ -868,48 +916,6 @@ private fun AddRecordSheet(
                         }
                     }
                 }
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(s.dp(14f)),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(s.dp(14f)))
-                            .clickable { onPick(AppScreen.OtherTransfers) },
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = s.dp(12f), vertical = s.dp(10f)),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_transfer),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(s.dp(20f)),
-                            )
-                            Spacer(modifier = Modifier.width(s.dp(10f)))
-                            AutoScaledText(
-                                text = "ПРОЧИЕ ПЕРЕМЕЩЕНИЯ",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                minFontSize = 8.sp,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "›",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
             }
         }
     }
@@ -981,3 +987,126 @@ private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(
         accent = Color(0xFF5D6B7A),
     ),
 )
+
+/* ————————————————— полоса «движение смены» ————————————————— */
+
+/**
+ * Полоса движения транспорта смены.
+ *
+ * Занимает свободное место под плитками и оживляет экран: полувагоны и машины едут
+ * по линии, число единиц равно числу рейсов смены. Настройка «Анимация транспорта»
+ * выключает движение — полоса остаётся статичной. Полоса живёт внутри Canvas,
+ * поэтому анимация никогда не сдвигает раскладку.
+ */
+@Composable
+private fun TransportLane(
+    animationsEnabled: Boolean,
+    snapshot: HomeSnapshot,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalUiScale.current
+    val units = (snapshot.exportCount + snapshot.rbCount + snapshot.packingCount).coerceIn(0, 5)
+    val moving = animationsEnabled && units > 0
+
+    val animatedPhase = if (moving) {
+        val transition = rememberInfiniteTransition(label = "transport")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 11_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "transport_phase",
+        )
+        value
+    } else {
+        0f
+    }
+
+    val steel = MaterialTheme.colorScheme.primary
+    val ice = MaterialTheme.colorScheme.primaryContainer
+    val roadColor = MaterialTheme.colorScheme.outlineVariant
+    val label = when {
+        units == 0 -> "нет рейсов"
+        units % 10 == 1 && units % 100 != 11 -> "$units рейс"
+        units % 10 in 2..4 && units % 100 !in 12..14 -> "$units рейса"
+        else -> "$units рейсов"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(s.dp(16f)),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = s.dp(12f), vertical = s.dp(8f)),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AutoScaledText(
+                    text = "ДВИЖЕНИЕ СМЕНЫ",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    minFontSize = 7.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                AutoScaledText(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                    maxLines = 1,
+                    minFontSize = 7.sp,
+                    textAlign = TextAlign.End,
+                )
+            }
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clipToBounds(),
+            ) {
+                val w = size.width
+                val h = size.height
+                val roadY = h * 0.76f
+                drawLine(
+                    color = roadColor.copy(alpha = 0.75f),
+                    start = Offset(0f, roadY),
+                    end = Offset(w, roadY),
+                    strokeWidth = 2f,
+                )
+                if (units == 0) return@Canvas
+                val carW = (w * 0.17f).coerceAtLeast(28f)
+                val carH = (h * 0.46f).coerceIn(8f, 40f)
+                val gap = carW * 0.30f
+                repeat(units) { index ->
+                    val slot = if (moving) {
+                        ((animatedPhase + index.toFloat() / units) % 1f)
+                    } else {
+                        (index + 0.5f) / units
+                    }
+                    val x = slot * (w + carW + gap) - carW - gap
+                    val y = roadY - carH - 2f
+                    drawRoundRect(
+                        color = steel,
+                        topLeft = Offset(x, y),
+                        size = Size(carW, carH),
+                        cornerRadius = CornerRadius(carH * 0.34f),
+                    )
+                    drawRoundRect(
+                        color = ice,
+                        topLeft = Offset(x + carW * 0.14f, y + carH * 0.26f),
+                        size = Size(carW * 0.46f, carH * 0.2f),
+                        cornerRadius = CornerRadius(carH * 0.1f),
+                    )
+                }
+            }
+        }
+    }
+}

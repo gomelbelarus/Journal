@@ -21,9 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +39,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,7 +106,10 @@ fun HomeScreen(
     var showAddSheet by remember { mutableStateOf(false) }
     var showFill by remember { mutableStateOf(false) }
 
-    val updateState by UpdateController.state.collectAsState()
+    var updateState by remember { mutableStateOf<UpdateState>(UpdateController.state.value) }
+    LaunchedEffect(Unit) {
+        UpdateController.state.collect { updateState = it }
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),

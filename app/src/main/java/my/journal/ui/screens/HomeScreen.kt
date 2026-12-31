@@ -409,11 +409,13 @@ private fun WideLayout(
                 .weight(0.62f)
                 .fillMaxSize(),
         ) {
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        // Промежуток между рядами ограничен: плитки не разъезжаются по экрану
+        val paneGap = ((maxHeight - s.dp(256f)) / 3f).coerceIn(s.dp(10f), s.dp(34f))
         Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.SpaceEvenly,
+                .fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(paneGap, Alignment.CenterVertically),
         ) {
             tiles.chunked(3).forEach { row ->
                 Row(
@@ -450,6 +452,7 @@ private fun WideLayout(
                     )
                 }
             }
+        }
         }
         }
     }
@@ -971,6 +974,18 @@ private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(
         accent = Color(0xFF1B4F8A),
     ),
     HomeTile(
+        screen = AppScreen.Tare,
+        title = "ТАРА",
+        value = if (snapshot.tareCount == 0) {
+            "нет записей"
+        } else {
+            "остаток ${snapshot.tareClosing} шт"
+        },
+        iconRes = R.drawable.ic_tare,
+        accent = Color(0xFF5D6B7A),
+    ),
+)
+    HomeTile(
         screen = AppScreen.PotashWarehouse,
         title = "СКЛАД КАЛИЯ",
         value = if (snapshot.potashCount == 0) {
@@ -988,15 +1003,3 @@ private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(
         iconRes = R.drawable.ic_transfer,
         accent = Color(0xFF5D6B7A),
     ),
-    HomeTile(
-        screen = AppScreen.Tare,
-        title = "ТАРА",
-        value = if (snapshot.tareCount == 0) {
-            "нет записей"
-        } else {
-            "остаток ${snapshot.tareClosing} шт"
-        },
-        iconRes = R.drawable.ic_tare,
-        accent = Color(0xFF5D6B7A),
-    ),
-)

@@ -2,13 +2,8 @@ package my.journal.ui.components
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
-import android.graphics.drawable.AnimatedImageDrawable
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
+import android.graphics.Bitmap
 import android.net.Uri
-import android.widget.ImageView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -44,6 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -57,16 +57,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import my.journal.R
+import my.journal.model.ShiftSchedule
 import my.journal.ui.theme.LocalUiScale
 import java.io.File
-import java.nio.ByteBuffer
 
 /**
  * Окно «ЗАПОЛНЯЕМОСТЬ»: 3D-рендер чаши склада хлористого калия.
  *
- * Внутри проигрывается готовый рендер (`assets/potash_fill.mp4`, 820×630, 30 fps):
- * разворот камеры → заполнение чаши снизу вверх с набором процента → набор подписи →
- * 4-секундная пауза с пробегающим блеском. Видео зациклено и без звука.
+ * Рендер рисуется прямо в приложении по фактическим данным журнала: заполнение чаши
+ * снизу вверх с набором процента, набор подписи по буквам и 4-секундная пауза с блеском.
+ * Поэтому процент и тоннаж в окне всегда совпадают с архивом.
  *
  * Раскладка адаптивная: кадр вписывается в свободное место (letterbox по чёрному),
  * в альбомной ориентации шапка и нижняя панель сжимаются, кнопка «ПОДЕЛИТЬСЯ»
@@ -84,6 +84,16 @@ fun PotashFillDialog(
     var shareBusy by remember { mutableStateOf(false) }
     var shareError by remember { mutableStateOf<String?>(null) }
 
+    // Живой рендер рисуется по фактическим данным, поэтому числа в окне и в журнале совпадают
+    val renderPercent = remember(percentLabel) {
+        percentLabel.filter { it.isDigit() }.toFloatOrNull()?.div(100f) ?: 0f
+    }
+    val shiftLine = remember {
+        val info = ShiftSchedule.currentShift()
+        "${info.shiftTitle} · ${info.dateLabel}"
+    }
+    val renderLayer = rememberGraphicsLayer()
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -95,9 +105,10 @@ fun PotashFillDialog(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .safeDrawingPadding()
                     .padding(
                         horizontal = s.dp(if (s.isCompactHeight) 12f else 16f),
-                        vertical = s.dp(if (s.isCompactHeight) 8f else 14f),
+                        vertical = s.dp(if (s.isCompactHeight) 8f else 12f),
                     ),
             ) {
                 // ——— шапка: название, процент, закрыть
@@ -168,11 +179,19 @@ fun PotashFillDialog(
                             .width(frameWidth)
                             .aspectRatio(ratio)
                             .clip(RoundedCornerShape(s.dp(14f)))
-                            .background(Color.Black),
+                            .background(Color.Black)
+                            .drawWithContent {
+                                // Кадр рендера снимаем в слой — из него «Поделиться» делает PNG
+                                renderLayer.record { this@drawWithContent.drawContent() }
+                                drawLayer(renderLayer)
+                            },
                     ) {
-                        FillAnimationPlayer(
+                        WarehouseFillRender(
+                            percent = renderPercent,
+                            percentLabel = percentLabel,
+                            tonnesLabel = tonnesLabel,
+                            shiftLine = shiftLine,
                             modifier = Modifier.fillMaxSize(),
-                            assetName = "potash_fill.gif",
                         )
                     }
                 }
@@ -209,9 +228,11 @@ fun PotashFillDialog(
                             shareBusy = true
                             shareError = null
                             scope.launch {
-                                val error = withContext(Dispatchers.IO) {
-                                    runCatching { shareFillRender(context) }.exceptionOrNull()
-                                }
+                                val error = runCatching {
+                                    val bitmap = renderLayer.toImageBitmap().asAndroidBitmap()
+                                    val file = withContext(Dispatchers.IO) { writePng(context, bitmap) }
+                                    shareFillImage(context, file)
+                                }.exceptionOrNull()
                                 shareBusy = false
                                 if (error != null) {
                                     shareError = "Не удалось поделиться: ${error.message ?: "ошибка"}"
@@ -245,95 +266,21 @@ fun PotashFillDialog(
     }
 }
 
-/**
- * Проигрывает анимацию заполняемости из assets.
- *
- * Раньше здесь был `VideoView` (SurfaceView): внутри диалога со скруглением он отдавал
- * чёрный экран. Теперь кадры рисует `ImageView` с `AnimatedImageDrawable` (GIF, API 28+),
- * поэтому рендер виден всегда; если декодер недоступен — показываем первый кадр.
- */
-@Composable
-private fun FillAnimationPlayer(
-    assetName: String,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    var player by remember { mutableStateOf<Drawable?>(null) }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            (player as? AnimatedImageDrawable)?.stop()
-            player = null
-        }
-    }
-
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            ImageView(ctx).apply {
-                setBackgroundColor(android.graphics.Color.BLACK)
-                scaleType = ImageView.ScaleType.FIT_XY
-                val decoded = decodeFillAnimation(ctx, assetName)
-                setImageDrawable(decoded)
-                (decoded as? AnimatedImageDrawable)?.apply {
-                    repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                    start()
-                }
-                player = decoded
-            }
-        },
-        update = { view ->
-            if (view.drawable == null) {
-                val decoded = decodeFillAnimation(context, assetName)
-                view.setImageDrawable(decoded)
-                (decoded as? AnimatedImageDrawable)?.apply {
-                    repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
-                    start()
-                }
-                player = decoded
-            }
-        },
-    )
-}
-
-/** Декодирует GIF из assets; при ошибке возвращает первый кадр как статичную картинку. */
-private fun decodeFillAnimation(context: Context, assetName: String): Drawable? {
-    val bytes = runCatching {
-        context.assets.open(assetName).use { it.readBytes() }
-    }.getOrNull() ?: return null
-    runCatching {
-        ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
-    }.getOrNull()?.let { return it }
-    return runCatching {
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { BitmapDrawable(context.resources, it) }
-    }.getOrNull()
-}
-
-/** Копирует рендер из assets в кеш приложения (для проигрывания и шаринга). */
-private fun assetToCache(context: Context, assetName: String): File {
+/** Сохраняет кадр рендера в кеш как PNG. */
+private fun writePng(context: Context, bitmap: Bitmap): File {
     val dir = File(context.cacheDir, "share").apply { mkdirs() }
-    val file = File(dir, assetName)
-    val fresh = !file.exists() || file.length() == 0L
-    if (fresh) {
-        context.assets.open(assetName).use { input ->
-            file.outputStream().use { output -> input.copyTo(output) }
-        }
-    }
+    val file = File(dir, "zapolnyaemost.png")
+    file.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
     return file
 }
 
-/**
- * Делится рендером: mp4 + gif. Оба файла кладутся в кеш и отдаются через FileProvider,
- * поэтому приложению не нужны разрешения на медиа и хранилище.
- */
-private fun shareFillRender(context: Context) {
-    val files = listOf("potash_fill.mp4", "potash_fill.gif").map { assetToCache(context, it) }
-    val uris: List<Uri> = files.map {
-        FileProvider.getUriForFile(context, "${context.packageName}.share", it)
-    }
-    val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-        type = "*/*"
-        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+/** Открывает системное «Поделиться» с готовой картинкой рендера. */
+private fun shareFillImage(context: Context, file: File) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/png"
+        putExtra(Intent.EXTRA_STREAM, uri)
         putExtra(Intent.EXTRA_SUBJECT, "Заполняемость склада хлористого калия")
         putExtra(Intent.EXTRA_TEXT, "3D-рендер заполняемости склада хлористого калия на конец смены")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

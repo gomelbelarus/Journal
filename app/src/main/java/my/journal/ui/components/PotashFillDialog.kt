@@ -219,7 +219,8 @@ fun PotashFillDialog(
                             }.exceptionOrNull()
                             shareBusy = false
                             if (error != null) {
-                                shareError = "Не удалось поделиться: ${error.message ?: "ошибка"}"
+                                val reason = error.message ?: "ошибка"
+                                shareError = "Не удалось поделиться: " + reason
                             }
                         }
                     },
@@ -248,4 +249,27 @@ fun PotashFillDialog(
             }
         }
     }
+}
+
+private fun writePng(context: Context, bitmap: Bitmap): File {
+    val dir = File(context.cacheDir, "share").apply { mkdirs() }
+    val file = File(dir, "zapolnyaemost.png")
+    file.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+    return file
+}
+
+/** Открывает системное «Поделиться» с готовой картинкой рендера. */
+private fun shareFillImage(context: Context, file: File) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/png"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, "Заполняемость склада хлористого калия")
+        putExtra(Intent.EXTRA_TEXT, "3D-рендер заполняемости склада хлористого калия на конец смены")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val chooser = Intent.createChooser(intent, "Поделиться рендером").apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(chooser)
 }

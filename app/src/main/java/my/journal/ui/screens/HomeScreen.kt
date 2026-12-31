@@ -984,7 +984,6 @@ private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(
         iconRes = R.drawable.ic_tare,
         accent = Color(0xFF5D6B7A),
     ),
-)
     HomeTile(
         screen = AppScreen.PotashWarehouse,
         title = "СКЛАД КАЛИЯ",
@@ -1003,3 +1002,4 @@ private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(
         iconRes = R.drawable.ic_transfer,
         accent = Color(0xFF5D6B7A),
     ),
+)

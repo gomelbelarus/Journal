@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -221,9 +222,12 @@ private fun DrawScope.drawNeonBowl(
     val maxX = all.maxOf { it.x }
     val minY = all.minOf { it.y }
     val maxY = all.maxOf { it.y }
-    val scale = minOf(w * 0.70f / (maxX - minX), h * 0.62f / (maxY - minY))
-    val cx = w / 2f - (minX + maxX) / 2f * scale
-    val cy = h * 0.46f - (minY + maxY) / 2f * scale
+    // справа оставляем полосу под шкалу высоты, чаша занимает остальное и масштабируется сама
+    val axisReserve = minOf(w * 0.18f, 64f)
+    val usable = w - axisReserve
+    val scale = minOf(usable * 0.96f / (maxX - minX), h * 0.74f / (maxY - minY))
+    val cx = usable / 2f + 2f - (minX + maxX) / 2f * scale
+    val cy = h * 0.48f - (minY + maxY) / 2f * scale
 
     fun project(x: Float, y: Float, z: Float): Offset {
         val p = flat(x, y, z)
@@ -351,7 +355,7 @@ private fun DrawScope.drawNeonBowl(
     }
 
     // ——— шкала высоты справа
-    val axisX = w - w * 0.045f
+    val axisX = w - maxOf(14f, w * 0.05f)
     val axisTop = h * 0.16f
     val axisBottom = h * 0.88f
     drawLine(cyan.copy(alpha = 0.30f), Offset(axisX, axisTop), Offset(axisX, axisBottom), strokeWidth = 1.2f)
@@ -373,13 +377,27 @@ private fun DrawScope.drawNeonBowl(
         strokeWidth = 2.2f,
     )
 
-    val labelStyle = TextStyle(color = Color(0xFF7A8CA2), fontSize = if (compact) 7.sp else 9.sp)
-    val levelStyle = TextStyle(color = Color(0xFFE8F2FC), fontSize = if (compact) 7.sp else 9.sp)
+    val labelStyle = TextStyle(color = Color(0xFF7A8CA2), fontSize = if (compact) 8.sp else 10.sp)
+    val levelStyle = TextStyle(color = Color(0xFFE8F2FC), fontSize = if (compact) 8.sp else 10.sp)
     val topLabel = measurer.measure(AnnotatedString("3,4 м"), labelStyle)
-    drawText(topLabel, topLeft = Offset(axisX - w * 0.30f, axisTop - topLabel.size.height / 2f))
+    val topLabelAt = Offset(axisX - 6f - topLabel.size.width, axisTop - topLabel.size.height / 2f)
+    // подложка, чтобы цифры читались поверх материала
+    drawRect(
+        color = Color(0xCC000000),
+        topLeft = Offset(topLabelAt.x - 4f, topLabelAt.y - 1f),
+        size = Size(topLabel.size.width + 8f, topLabel.size.height + 2f),
+    )
+    drawText(topLabel, topLeft = topLabelAt)
+
     val levelLabelText = String.format("%.2f м", levelMeters).replace('.', ',')
     val levelLabel = measurer.measure(AnnotatedString(levelLabelText), levelStyle)
-    drawText(levelLabel, topLeft = Offset(axisX - w * 0.32f, levelY - levelLabel.size.height / 2f))
+    val levelLabelAt = Offset(axisX - 6f - levelLabel.size.width, levelY - levelLabel.size.height / 2f)
+    drawRect(
+        color = Color(0xCC000000),
+        topLeft = Offset(levelLabelAt.x - 4f, levelLabelAt.y - 1f),
+        size = Size(levelLabel.size.width + 8f, levelLabel.size.height + 2f),
+    )
+    drawText(levelLabel, topLeft = levelLabelAt)
 
     // ——— блик, пробегающий по материалу в паузе
     if (level > 0.02f && sweep > 0f && sweep < 1f) {

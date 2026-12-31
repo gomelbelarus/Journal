@@ -778,9 +778,16 @@ fun ArchiveScreen(
 
 
     potashFill?.let { entry ->
+        // В архиве рендер относится к смене снимка, а не к текущей
+        val archivedShiftLine = remember(entry.recordId) {
+            (store.archive.firstOrNull { it.id == entry.recordId }
+                ?: store.records.firstOrNull { it.id == entry.recordId })
+                ?.let { ShiftReportGenerator.archiveDateShiftLabel(it) }
+        }
         PotashFillDialog(
             percentLabel = entry.percentLabel,
             tonnesLabel = entry.tonnesLabel,
+            shiftLineOverride = archivedShiftLine,
             onDismiss = {
                 haptics.tap()
                 potashFill = null

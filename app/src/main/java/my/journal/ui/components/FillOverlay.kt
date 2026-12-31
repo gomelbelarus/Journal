@@ -72,6 +72,8 @@ fun PotashFillDialog(
     percentLabel: String,
     tonnesLabel: String,
     onDismiss: () -> Unit,
+    // смена и дата: из архива приходит смена снимка, иначе берётся текущая
+    shiftLineOverride: String? = null,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -84,6 +86,7 @@ fun PotashFillDialog(
             FillDialogBody(
                 percentLabel = percentLabel,
                 tonnesLabel = tonnesLabel,
+                shiftLineOverride = shiftLineOverride,
                 onClose = onDismiss,
             )
         }
@@ -94,6 +97,7 @@ fun PotashFillDialog(
 private fun FillDialogBody(
     percentLabel: String,
     tonnesLabel: String,
+    shiftLineOverride: String?,
     onClose: () -> Unit,
 ) {
     val s = LocalUiScale.current
@@ -109,9 +113,11 @@ private fun FillDialogBody(
     val renderPercent = remember(percentLabel) {
         percentLabel.filter { it.isDigit() }.toFloatOrNull()?.div(100f) ?: 0f
     }
-    val shiftLine = remember {
-        val info = ShiftSchedule.currentShift()
-        "${info.shiftTitle} · ${info.dateLabel}"
+    val shiftLine = remember(shiftLineOverride) {
+        shiftLineOverride?.takeIf { it.isNotBlank() } ?: run {
+            val info = ShiftSchedule.currentShift()
+            "${info.shiftTitle} · ${info.dateLabel}"
+        }
     }
     val renderLayer = rememberGraphicsLayer()
 
@@ -178,13 +184,13 @@ private fun FillDialogBody(
                         recordPhase = null
                         progress = 0f
                         if (recorded.isSuccess) {
-                            shareFillVideo(context, recorded.getOrThrow())
+                            shareFillVideo(context, recorded.getOrThrow(), shiftLine)
                         } else {
                             // кодировщик недоступен на устройстве — не оставляем без файла
                             val fallback = runCatching {
                                 val bitmap = renderLayer.toImageBitmap().asAndroidBitmap()
                                 val file = withContext(Dispatchers.IO) { writePng(context, bitmap) }
-                                shareFillImage(context, file)
+                                shareFillImage(context, file, shiftLine)
                             }
                             fallback.exceptionOrNull()?.let { error ->
                                 val reason = error.message ?: "ошибка"
@@ -335,14 +341,21 @@ private suspend fun recordRenderVideo(
     return file
 }
 
+/**
+ * Подпись к отправке: что за рендер и за какую смену.
+ * Смена и дата берутся из расписания — те же, что нарисованы в кадре.
+ */
+private fun fillShareText(shiftLine: String): String =
+    "3D-рендер заполняемости склада хлористого калия на конец смены\n" + shiftLine
+
 /** Открывает системное «Поделиться» с готовым видео рендера (MP4). */
-private fun shareFillVideo(context: Context, file: File) {
+private fun shareFillVideo(context: Context, file: File, shiftLine: String) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "video/mp4"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_SUBJECT, "Заполняемость склада хлористого калия")
-        putExtra(Intent.EXTRA_TEXT, "3D-рендер заполняемости склада хлористого калия на конец смены")
+        putExtra(Intent.EXTRA_SUBJECT, "Заполняемость склада хлористого калия · " + shiftLine)
+        putExtra(Intent.EXTRA_TEXT, fillShareText(shiftLine))
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     val chooser = Intent.createChooser(intent, "Поделиться рендером").apply {
@@ -359,13 +372,13 @@ private fun writePng(context: Context, bitmap: Bitmap): File {
 }
 
 /** Запасной вариант: системное «Поделиться» картинкой, если видео собрать не удалось. */
-private fun shareFillImage(context: Context, file: File) {
+private fun shareFillImage(context: Context, file: File, shiftLine: String) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_SUBJECT, "Заполняемость склада хлористого калия")
-        putExtra(Intent.EXTRA_TEXT, "3D-рендер заполняемости склада хлористого калия на конец смены")
+        putExtra(Intent.EXTRA_SUBJECT, "Заполняемость склада хлористого калия · " + shiftLine)
+        putExtra(Intent.EXTRA_TEXT, fillShareText(shiftLine))
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     val chooser = Intent.createChooser(intent, "Поделиться рендером").apply {

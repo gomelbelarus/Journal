@@ -2,8 +2,13 @@ package my.journal.ui.components
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.widget.VideoView
+import android.widget.ImageView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +59,7 @@ import kotlinx.coroutines.withContext
 import my.journal.R
 import my.journal.ui.theme.LocalUiScale
 import java.io.File
+import java.nio.ByteBuffer
 
 /**
  * Окно «ЗАПОЛНЯЕМОСТЬ»: 3D-рендер чаши склада хлористого калия.
@@ -164,9 +170,9 @@ fun PotashFillDialog(
                             .clip(RoundedCornerShape(s.dp(14f)))
                             .background(Color.Black),
                     ) {
-                        FillVideoPlayer(
+                        FillAnimationPlayer(
                             modifier = Modifier.fillMaxSize(),
-                            assetName = "potash_fill.mp4",
+                            assetName = "potash_fill.gif",
                         )
                     }
                 }
@@ -239,44 +245,68 @@ fun PotashFillDialog(
     }
 }
 
-/** Проигрыватель рендера: mp4 из assets, зациклен, без звука. */
+/**
+ * Проигрывает анимацию заполняемости из assets.
+ *
+ * Раньше здесь был `VideoView` (SurfaceView): внутри диалога со скруглением он отдавал
+ * чёрный экран. Теперь кадры рисует `ImageView` с `AnimatedImageDrawable` (GIF, API 28+),
+ * поэтому рендер виден всегда; если декодер недоступен — показываем первый кадр.
+ */
 @Composable
-private fun FillVideoPlayer(
+private fun FillAnimationPlayer(
     assetName: String,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var videoView by remember { mutableStateOf<VideoView?>(null) }
+    var player by remember { mutableStateOf<Drawable?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
-            runCatching {
-                videoView?.stopPlayback()
-            }
-            videoView = null
+            (player as? AnimatedImageDrawable)?.stop()
+            player = null
         }
     }
 
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            VideoView(ctx).apply {
+            ImageView(ctx).apply {
                 setBackgroundColor(android.graphics.Color.BLACK)
-                // Uri на assets VideoView не понимает — один раз копируем в кеш
-                runCatching {
-                    val cached = assetToCache(ctx, assetName)
-                    setVideoPath(cached.absolutePath)
-                    setOnPreparedListener { mp ->
-                        mp.isLooping = true
-                        mp.setVolume(0f, 0f)
-                        start()
-                    }
+                scaleType = ImageView.ScaleType.FIT_XY
+                val decoded = decodeFillAnimation(ctx, assetName)
+                setImageDrawable(decoded)
+                (decoded as? AnimatedImageDrawable)?.apply {
+                    repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                    start()
                 }
-                videoView = this
+                player = decoded
             }
         },
-        update = { view -> videoView = view },
+        update = { view ->
+            if (view.drawable == null) {
+                val decoded = decodeFillAnimation(context, assetName)
+                view.setImageDrawable(decoded)
+                (decoded as? AnimatedImageDrawable)?.apply {
+                    repeatCount = AnimatedImageDrawable.REPEAT_INFINITE
+                    start()
+                }
+                player = decoded
+            }
+        },
     )
+}
+
+/** Декодирует GIF из assets; при ошибке возвращает первый кадр как статичную картинку. */
+private fun decodeFillAnimation(context: Context, assetName: String): Drawable? {
+    val bytes = runCatching {
+        context.assets.open(assetName).use { it.readBytes() }
+    }.getOrNull() ?: return null
+    runCatching {
+        ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
+    }.getOrNull()?.let { return it }
+    return runCatching {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { BitmapDrawable(context.resources, it) }
+    }.getOrNull()
 }
 
 /** Копирует рендер из assets в кеш приложения (для проигрывания и шаринга). */

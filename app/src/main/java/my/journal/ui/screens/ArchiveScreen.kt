@@ -778,7 +778,7 @@ fun ArchiveScreen(
     }
 
 
-    // Мини-диалог карточки склада калия: переход к 3D-рендеру или раскрытие записи
+    // Мини-диалог карточки склада калия: сразу к 3D-рендеру (раскрывать нечего — блок уже виден)
     potashMini?.let { entry ->
         PotashArchiveMiniDialog(
             percentLabel = entry.percentLabel,
@@ -787,11 +787,6 @@ fun ArchiveScreen(
                 haptics.tap()
                 potashMini = null
                 potashFill = entry
-            },
-            onExpand = {
-                haptics.tap()
-                expandedRecordId = entry.recordId
-                potashMini = null
             },
             onDismiss = {
                 haptics.tap()
@@ -1201,7 +1196,6 @@ private fun PotashArchiveMiniDialog(
     percentLabel: String,
     tonnesLabel: String,
     onFill: () -> Unit,
-    onExpand: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val s = LocalUiScale.current
@@ -1249,43 +1243,22 @@ private fun PotashArchiveMiniDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                Button(
+                    onClick = onFill,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = s.dp(46f)),
+                    shape = RoundedCornerShape(s.dp(16f)),
+                    contentPadding = PaddingValues(horizontal = s.dp(8f), vertical = s.dp(6f)),
                 ) {
-                    OutlinedButton(
-                        onClick = onExpand,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = s.dp(46f)),
-                        shape = RoundedCornerShape(s.dp(16f)),
-                        contentPadding = PaddingValues(horizontal = s.dp(8f), vertical = s.dp(6f)),
-                    ) {
-                        AutoScaledText(
-                            text = "РАСКРЫТЬ",
-                            style = MaterialTheme.typography.labelLarge,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Button(
-                        onClick = onFill,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = s.dp(46f)),
-                        shape = RoundedCornerShape(s.dp(16f)),
-                        contentPadding = PaddingValues(horizontal = s.dp(8f), vertical = s.dp(6f)),
-                    ) {
-                        AutoScaledText(
-                            text = "3D-РЕНДЕР",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    AutoScaledText(
+                        text = "3D-РЕНДЕР",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 AutoScaledText(
                     text = "ЗАКРЫТЬ",

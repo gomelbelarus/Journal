@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -273,62 +274,100 @@ private fun PhoneLayout(
     val s = LocalUiScale.current
     val haptics = rememberHaptics()
     val tiles = remember(snapshot) { buildTiles(snapshot) }
+    val rows = remember(tiles) { tiles.chunked(2) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    // Масштаб под высоту экрана: плитки растягиваются на свободное место,
-    // поэтому пустоты внизу нет, а прокрутка остаётся только для низких экранов.
-    val fixedHeight = 56f + 150f + 62f + 42f
-    val spare = (maxHeight.value - fixedHeight).coerceAtLeast(0f)
-    val tileHeight = (spare / 3f * 0.94f).coerceIn(78f, 128f).dp
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = s.dp(16f), vertical = s.dp(8f)),
-        verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
-    ) {
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
-    ) {
-        HeaderRow(onShare = onShare)
-
-        if (updateNotice is UpdateState.Available) {
-            UpdateCheckNotice(state = updateNotice)
-        }
-
-        ShiftHero(
-            shiftInfo = shiftInfo,
-            snapshot = snapshot,
-            onOpenFill = onOpenFill,
-        )
-
-        // плитки 2 в ряд
-        tiles.chunked(2).forEach { pair ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
-            ) {
-                pair.forEach { tile ->
-                    HomeTileCard(
-                        tile = tile,
-                        onClick = {
-                            haptics.tap()
-                            onNavigate(tile.screen)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(tileHeight),
-                    )
+        // Обычный и высокий экран: плитки тянутся по высоте и заполняют экран целиком,
+        // пустого места внизу нет. Низкий экран: компактные плитки и прокрутка,
+        // чтобы ничего не обрезалось.
+        val fills = maxHeight >= 640.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = s.dp(16f), vertical = s.dp(8f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
+        ) {
+            if (fills) {
+                HeaderRow(onShare = onShare)
+                if (updateNotice is UpdateState.Available) {
+                    UpdateCheckNotice(state = updateNotice)
                 }
-                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                ShiftHero(
+                    shiftInfo = shiftInfo,
+                    snapshot = snapshot,
+                    onOpenFill = onOpenFill,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                ) {
+                    rows.forEach { pair ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                        ) {
+                            pair.forEach { tile ->
+                                HomeTileCard(
+                                    tile = tile,
+                                    onClick = {
+                                        haptics.tap()
+                                        onNavigate(tile.screen)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                )
+                            }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                PrimaryAction(text = "+ НОВАЯ ЗАПИСЬ", onClick = { haptics.confirm(); onAdd() })
+            } else {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                ) {
+                    HeaderRow(onShare = onShare)
+                    if (updateNotice is UpdateState.Available) {
+                        UpdateCheckNotice(state = updateNotice)
+                    }
+                    ShiftHero(
+                        shiftInfo = shiftInfo,
+                        snapshot = snapshot,
+                        onOpenFill = onOpenFill,
+                    )
+                    rows.forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                        ) {
+                            pair.forEach { tile ->
+                                HomeTileCard(
+                                    tile = tile,
+                                    onClick = {
+                                        haptics.tap()
+                                        onNavigate(tile.screen)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(s.dp(88f)),
+                                )
+                            }
+                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                    PrimaryAction(text = "+ НОВАЯ ЗАПИСЬ", onClick = { haptics.confirm(); onAdd() })
+                    Spacer(modifier = Modifier.height(s.dp(2f)))
+                }
             }
         }
-
-        PrimaryAction(text = "+ НОВАЯ ЗАПИСЬ", onClick = { haptics.confirm(); onAdd() })
-        Spacer(modifier = Modifier.height(s.dp(2f)))
-    }
     }
 }
 
@@ -627,9 +666,10 @@ private fun HomeTileCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = s.dp(92f))
+                .fillMaxHeight()
+                .heightIn(min = s.dp(88f))
                 .padding(s.dp(12f)),
-            verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -656,21 +696,26 @@ private fun HomeTileCard(
                     color = cs.onSurfaceVariant,
                 )
             }
-            AutoScaledText(
-                text = tile.title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = cs.onSurface,
-                maxLines = 1,
-                minFontSize = 8.sp,
-            )
-            AutoScaledText(
-                text = tile.value,
-                style = MaterialTheme.typography.labelSmall,
-                color = tile.accent,
-                maxLines = 1,
-                minFontSize = 7.5.sp,
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(s.dp(3f)),
+            ) {
+                AutoScaledText(
+                    text = tile.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    minFontSize = 8.sp,
+                )
+                AutoScaledText(
+                    text = tile.value,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tile.accent,
+                    maxLines = 2,
+                    minFontSize = 7.5.sp,
+                )
+            }
         }
     }
 }
@@ -745,8 +790,8 @@ private fun HomeBottomBar(onNavigate: (AppScreen) -> Unit) {
     val haptics = rememberHaptics()
     val items = listOf(
         Triple("ГЛАВНАЯ", R.drawable.ic_tile_journal, null),
-        Triple("АНАЛИТИКА", R.drawable.ic_analytics, AppScreen.Analytics),
         Triple("АРХИВ", R.drawable.ic_archive, AppScreen.Archive),
+        Triple("АНАЛИТИКА", R.drawable.ic_analytics, AppScreen.Analytics),
         Triple("НАСТРОЙКИ", R.drawable.ic_settings, AppScreen.Settings),
     )
     Surface(

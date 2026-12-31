@@ -271,14 +271,16 @@ def screen_wide(th, w=1104, h=884, k=1.35):
     draw_header(d, th, pad, int(12 * k), left_w, k)
     draw_hero(d, th, pad, int(62 * k), left_w, k, compact=True)
     # три показателя слева
-    kpi_y = int(210 * k)
-    kpi_w = (left_w - int(10 * k) * 2) / 3
-    for i, (label, value) in enumerate([("ЭКСПОРТ", "412,5 т"), ("ПО РБ", "96,8 т"), ("ТАРА", "1 240 шт")]):
-        x = pad + i * (kpi_w + int(10 * k))
-        d.rounded_rectangle([x, kpi_y, x + kpi_w, kpi_y + int(64 * k)], radius=int(16 * k), fill=th.card,
+    kpi_y = int(208 * k)
+    kpi_w = (left_w - int(8 * k) * 2) / 3
+    kpi_h = int(74 * k)
+    # три одинаковых карточки: равная ширина, равная высота, подписи в одну строку
+    for i, (value, label) in enumerate([("6", "записей"), ("550,5 т", "отгружено"), ("1 677,37 т", "в чаше")]):
+        x = pad + i * (kpi_w + int(8 * k))
+        d.rounded_rectangle([x, kpi_y, x + kpi_w, kpi_y + kpi_h], radius=int(16 * k), fill=th.card,
                             outline=th.outline, width=max(1, int(k)))
-        text(d, (x + int(10 * k), kpi_y + int(10 * k)), label, int(8.5 * k), th.muted, bold=True)
-        text(d, (x + int(10 * k), kpi_y + int(28 * k)), value, int(13 * k), th.text, bold=True)
+        text(d, (x + int(10 * k), kpi_y + int(18 * k)), value, int(13 * k), th.text, bold=True)
+        text(d, (x + int(10 * k), kpi_y + int(42 * k)), label, int(8 * k), th.muted)
     # правая панель: плитки 3 в ряд
     tile_h = int(118 * k)
     tile_w = (right_w - int(10 * k) * 2) / 3

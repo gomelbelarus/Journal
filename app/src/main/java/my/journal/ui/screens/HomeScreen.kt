@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -589,13 +590,16 @@ private fun ShiftHero(
 @Composable
 private fun KpiRow(snapshot: HomeSnapshot) {
     val s = LocalUiScale.current
+    // Три одинаковые карточки: одна высота, одна ширина, подписи в одну строку
     val items = listOf(
         snapshot.records.toString() to "записей",
-        Numbers.tonnes(snapshot.totalTonnes) to "экспорт + РБ + фасовка",
+        Numbers.tonnes(snapshot.totalTonnes) to "отгружено",
         Numbers.tonnes(snapshot.potashClosing) to "в чаше",
     )
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(s.dp(74f)),
         horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
     ) {
         items.forEach { (value, label) ->
@@ -603,9 +607,17 @@ private fun KpiRow(snapshot: HomeSnapshot) {
                 shape = RoundedCornerShape(s.dp(16f)),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             ) {
-                Column(modifier = Modifier.padding(s.dp(10f))) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = s.dp(10f), vertical = s.dp(8f)),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.Start,
+                ) {
                     AutoScaledText(
                         text = value,
                         style = MaterialTheme.typography.titleSmall,
@@ -613,12 +625,15 @@ private fun KpiRow(snapshot: HomeSnapshot) {
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         minFontSize = 8.sp,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(
+                    AutoScaledText(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
+                        minFontSize = 7.sp,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

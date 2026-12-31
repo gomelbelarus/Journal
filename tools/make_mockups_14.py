@@ -237,7 +237,12 @@ def screen_phone(th, w=360, h=780, k=3):
     # плитки 2 в ряд, свободное место распределено между рядами
     top = int(190 * k)
     bar_h = int(58 * k)
-    bottom = h * k - bar_h - int(52 * k) - int(8 * k)
+    bar_top = h * k - bar_h
+    btn_h = int(52 * k)
+    # кнопка стоит над нижним меню и не заезжает под него
+    gap_btn = max(int(16 * k), 14)
+    btn_y = bar_top - gap_btn - btn_h
+    bottom = btn_y - int(10 * k)
     rows = 3
     tile_w = (w * k - pad * 2 - int(10 * k)) / 2
     tile_h = int(118 * k)
@@ -251,8 +256,8 @@ def screen_phone(th, w=360, h=780, k=3):
         x = pad + col * (tile_w + int(10 * k))
         y = start_y + row * (tile_h + gap)
         draw_tile(d, th, x, y, tile_w, tile_h, key, title, value, k)
-    draw_primary(d, th, pad, bottom + int(10 * k), w * k - pad * 2, k)
-    draw_bottom_bar(d, th, 0, h * k - bar_h, w * k, bar_h, k)
+    draw_primary(d, th, pad, btn_y, w * k - pad * 2, k)
+    draw_bottom_bar(d, th, 0, bar_top, w * k, bar_h, k)
     return img
 
 

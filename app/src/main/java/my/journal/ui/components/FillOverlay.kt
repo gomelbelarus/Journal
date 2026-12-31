@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -148,6 +150,9 @@ private fun FillOverlayContent(
     val scope = rememberCoroutineScope()
     var shareBusy by remember { mutableStateOf(false) }
     var shareError by remember { mutableStateOf<String?>(null) }
+    // пока идёт запись видео, рендер рисуется по заданной фазе кадра
+    var recordPhase by remember { mutableStateOf<Float?>(null) }
+    var progress by remember { mutableStateOf(0f) }
 
     // Живой рендер рисуется по фактическим данным, поэтому числа в окне и в журнале совпадают
     val renderPercent = remember(percentLabel) {
@@ -254,6 +259,7 @@ private fun FillOverlayContent(
                     tonnesLabel = tonnesLabel,
                     shiftLine = shiftLine,
                     modifier = Modifier.fillMaxSize(),
+                    phaseOverride = recordPhase,
                 )
             }
 
@@ -274,17 +280,33 @@ private fun FillOverlayContent(
                     if (shareBusy) return@FilledTonalButton
                     shareBusy = true
                     shareError = null
+                    progress = 0f
                     scope.launch {
-                        val error = runCatching {
-                            val bitmap = renderLayer.toImageBitmap().asAndroidBitmap()
-                            val file = withContext(Dispatchers.IO) { writePng(context, bitmap) }
-                            shareFillImage(context, file)
-                        }.exceptionOrNull()
-                        shareBusy = false
-                        if (error != null) {
-                            val reason = error.message ?: "ошибка"
-                            shareError = "Не удалось поделиться: " + reason
+                        val recorded = runCatching {
+                            recordRenderVideo(
+                                renderLayer = renderLayer,
+                                context = context,
+                                setPhase = { phase -> recordPhase = phase },
+                                onProgress = { value -> progress = value },
+                            )
                         }
+                        recordPhase = null
+                        progress = 0f
+                        if (recorded.isSuccess) {
+                            shareFillVideo(context, recorded.getOrThrow())
+                        } else {
+                            // кодировщик недоступен на устройстве — не оставляем без файла
+                            val fallback = runCatching {
+                                val bitmap = renderLayer.toImageBitmap().asAndroidBitmap()
+                                val file = withContext(Dispatchers.IO) { writePng(context, bitmap) }
+                                shareFillImage(context, file)
+                            }
+                            fallback.exceptionOrNull()?.let { error ->
+                                val reason = error.message ?: "ошибка"
+                                shareError = "Не удалось поделиться: " + reason
+                            }
+                        }
+                        shareBusy = false
                     }
                 },
                 enabled = !shareBusy,
@@ -302,7 +324,7 @@ private fun FillOverlayContent(
                 )
                 Spacer(modifier = Modifier.width(s.dp(8f)))
                 AutoScaledText(
-                    text = if (shareBusy) "ГОТОВИМ ФАЙЛЫ…" else "ПОДЕЛИТЬСЯ",
+                    text = if (shareBusy) "ГОТОВИМ ВИДЕО " + (progress * 100).toInt() + "%" else "ПОДЕЛИТЬСЯ",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -311,6 +333,80 @@ private fun FillOverlayContent(
             }
         }
     }
+}
+
+/**
+ * Записывает видео рендера: кадр за кадром просит Compose нарисовать нужную фазу
+ * и отдаёт пиксели кодировщику. В итоге получается MP4 со всей анимацией:
+ * наклон камеры, набор уровня, счётчик процентов, подпись и блик.
+ */
+private suspend fun recordRenderVideo(
+    renderLayer: GraphicsLayer,
+    context: Context,
+    setPhase: (Float?) -> Unit,
+    onProgress: (Float) -> Unit,
+): File {
+    val layerWidth = renderLayer.size.width
+    val layerHeight = renderLayer.size.height
+    require(layerWidth >= 32 && layerHeight >= 32) { "рендер ещё не отрисован" }
+
+    // видео не тяжелее 560 px по ширине: текст остаётся читаемым, файл — лёгким
+    val scale = minOf(1f, 560f / layerWidth.toFloat())
+    val width = ((layerWidth * scale).toInt() / 2 * 2).coerceAtLeast(32)
+    val height = ((layerHeight * scale).toInt() / 2 * 2).coerceAtLeast(32)
+    val frames = Mp4FrameEncoder.FRAME_COUNT
+
+    val dir = File(context.cacheDir, "share").apply { mkdirs() }
+    val file = File(dir, "zapolnyaemost.mp4")
+
+    val encoder = withContext(Dispatchers.Default) { Mp4FrameEncoder(file, width, height) }
+    try {
+        val pixels = IntArray(width * height)
+        setPhase(0f)
+        withFrameNanos { }
+        withFrameNanos { }
+        for (index in 0 until frames) {
+            setPhase(FillVideoMath.phaseAt(index, frames))
+            // два кадра ожидания: Compose успевает перерисовать кадр до снятия копии
+            withFrameNanos { }
+            withFrameNanos { }
+            val captured = renderLayer.toImageBitmap().asAndroidBitmap()
+            val readable = if (captured.config == Bitmap.Config.HARDWARE) {
+                captured.copy(Bitmap.Config.ARGB_8888, false) ?: captured
+            } else {
+                captured
+            }
+            val scaled = if (readable.width == width && readable.height == height) {
+                readable
+            } else {
+                Bitmap.createScaledBitmap(readable, width, height, true)
+            }
+            scaled.getPixels(pixels, 0, width, 0, 0, width, height)
+            withContext(Dispatchers.Default) { encoder.addFrame(pixels) }
+            onProgress((index + 1) / frames.toFloat())
+        }
+        withContext(Dispatchers.Default) { encoder.finish() }
+    } catch (error: Throwable) {
+        withContext(Dispatchers.Default) { runCatching { encoder.finish() } }
+        throw error
+    }
+    return file
+}
+
+/** Открывает системное «Поделиться» с готовым видео рендера (MP4). */
+private fun shareFillVideo(context: Context, file: File) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "video/mp4"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_SUBJECT, "Заполняемость склада хлористого калия")
+        putExtra(Intent.EXTRA_TEXT, "3D-рендер заполняемости склада хлористого калия на конец смены")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val chooser = Intent.createChooser(intent, "Поделиться рендером").apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    context.startActivity(chooser)
 }
 
 private fun writePng(context: Context, bitmap: Bitmap): File {

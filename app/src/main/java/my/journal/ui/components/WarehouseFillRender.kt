@@ -59,12 +59,14 @@ fun WarehouseFillRender(
     tonnesLabel: String,
     shiftLine: String,
     modifier: Modifier = Modifier,
+    // если задано, кадр рисуется по этой фазе 0…1 — так записывается видео для «Поделиться»
+    phaseOverride: Float? = null,
 ) {
     val value = percent.coerceIn(0f, 1f)
     val measurer = rememberTextMeasurer()
 
     val transition = rememberInfiniteTransition(label = "fill_render")
-    val phase by transition.animateFloat(
+    val animatedPhase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -73,6 +75,7 @@ fun WarehouseFillRender(
         ),
         label = "fill_phase",
     )
+    val phase = phaseOverride ?: animatedPhase
 
     // наклон камеры в начале цикла, затем медленное заполнение
     val tilt = ((phase - 0.02f) / 0.12f).coerceIn(0f, 1f)

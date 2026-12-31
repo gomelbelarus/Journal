@@ -8,12 +8,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -164,55 +162,35 @@ fun PotashFillDialog(
                     }
                 }
 
-                // ——— сам рендер: вписываем кадр 820×630 в свободное место
-                BoxWithConstraints(
+                // ——— сам рендер: занимает всё свободное место, чаша масштабируется сама
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center,
+                        .weight(1f)
+                        .padding(vertical = s.dp(6f))
+                        .clip(RoundedCornerShape(s.dp(14f)))
+                        .background(Color.Black)
+                        .drawWithContent {
+                            // Кадр рендера снимаем в слой — из него «Поделиться» делает PNG
+                            renderLayer.record { this@drawWithContent.drawContent() }
+                            drawLayer(renderLayer)
+                        },
                 ) {
-                    val ratio = 820f / 630f
-                    val wByHeight = maxHeight * ratio
-                    val frameWidth = if (wByHeight < maxWidth) wByHeight else maxWidth
-                    Box(
-                        modifier = Modifier
-                            .width(frameWidth)
-                            .aspectRatio(ratio)
-                            .clip(RoundedCornerShape(s.dp(14f)))
-                            .background(Color.Black)
-                            .drawWithContent {
-                                // Кадр рендера снимаем в слой — из него «Поделиться» делает PNG
-                                renderLayer.record { this@drawWithContent.drawContent() }
-                                drawLayer(renderLayer)
-                            },
-                    ) {
-                        WarehouseFillRender(
-                            percent = renderPercent,
-                            percentLabel = percentLabel,
-                            tonnesLabel = tonnesLabel,
-                            shiftLine = shiftLine,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    WarehouseFillRender(
+                        percent = renderPercent,
+                        tonnesLabel = tonnesLabel,
+                        shiftLine = shiftLine,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
 
-                // ——— нижняя панель
+                // ——— нижняя панель: всегда в пределах экрана
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = s.dp(if (s.isCompactHeight) 6f else 12f)),
+                        .padding(top = s.dp(if (s.isCompactHeight) 4f else 8f)),
                     verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
                 ) {
-                    if (tonnesLabel.isNotBlank()) {
-                        Text(
-                            text = "в чаше: $tonnesLabel",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF9DB2C6),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                            maxLines = 1,
-                        )
-                    }
                     shareError?.let { message ->
                         Text(
                             text = message,

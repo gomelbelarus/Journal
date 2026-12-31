@@ -64,6 +64,7 @@ import my.journal.ui.theme.LocalUiScale
  * переполнение чаши, отрицательные остатки, дубли, отгрузки без документа,
  * нулевые количества и даты из будущего. Каждая строка раскрывается в подробность.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AuditScreen(
     store: RecordsStore,
@@ -217,7 +218,11 @@ fun AuditScreen(
 }
 
 @Composable
-private fun SeverityChip(label: String, count: Int, color: Color) {
+private fun androidx.compose.foundation.layout.RowScope.SeverityChip(
+    label: String,
+    count: Int,
+    color: Color,
+) {
     val s = LocalUiScale.current
     Surface(
         shape = RoundedCornerShape(s.dp(12f)),

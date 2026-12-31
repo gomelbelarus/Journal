@@ -39,6 +39,8 @@ import my.journal.ui.components.HighlightOverlay
 import my.journal.ui.components.UpdateSheetHost
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.screens.AnalyticsScreen
+import my.journal.ui.screens.ShiftCloseScreen
+import my.journal.ui.screens.AuditScreen
 import my.journal.ui.screens.ArchiveScreen
 import my.journal.ui.screens.HomeScreen
 import my.journal.ui.screens.SectionRecordsScreen

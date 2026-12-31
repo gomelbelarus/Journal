@@ -1,14 +1,8 @@
 package my.journal.ui.screens
 
-import android.content.res.Configuration
-import android.widget.Toast
-import androidx.annotation.DrawableRes
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,95 +10,92 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.shape.CircleShape
+import androidx.lifecycle.compose.collectAsState
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Locale
 import kotlinx.coroutines.delay
 import my.journal.R
 import my.journal.data.RecordsStore
 import my.journal.model.AppScreen
 import my.journal.model.MainSections
+import my.journal.model.Numbers
+import my.journal.model.PotashFill
 import my.journal.model.ShiftInfo
 import my.journal.model.ShiftSchedule
+import my.journal.model.TareFields
 import my.journal.ui.components.AutoScaledText
-import my.journal.ui.components.OpposingTrafficAnimation
+import my.journal.ui.components.PotashFillDialog
 import my.journal.ui.components.UpdateCheckNotice
-import my.journal.ui.components.WavyProgressBar
+import my.journal.ui.components.computePotashSummary
+import my.journal.ui.components.parseExportRecord
+import my.journal.ui.components.parsePackingRecord
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
 import my.journal.update.UpdateController
 import my.journal.update.UpdateState
 
-private val RU_LOCALE = Locale("ru", "BY")
-
+/**
+ * Главный экран «Пульт смены».
+ *
+ * Сверху — карточка смены: смена, время, отгруженные тонны, число записей и полоса
+ * заполняемости чаши (тап открывает 3D-рендер). Ниже — плитки разделов со счётчиками
+ * и суммами, кнопка «+ НОВАЯ ЗАПИСЬ» с выбором раздела и нижняя навигация.
+ *
+ * В альбомной ориентации и на раскрытых складных/планшетах включается двухпанельная
+ * раскладка: слева смена, показатели и проверка журнала, справа плитки.
+ */
 @Composable
 fun HomeScreen(
-    animationsEnabled: Boolean,
+    @Suppress("UNUSED_PARAMETER") animationsEnabled: Boolean,
     store: RecordsStore,
     onNavigate: (AppScreen) -> Unit,
     onShare: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    // Закрытие смены теперь идёт через мастер: проверка → PNG-отчёт → архив
-    val onArchiveCurrentShift: (ShiftInfo) -> Unit = { _ -> onNavigate(AppScreen.ShiftClose) }
-    val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val s = LocalUiScale.current
+    val haptics = rememberHaptics()
 
-    // Живая текущая дата и смена (автообновление каждые 15 секунд для точного переключения в 07:30 / 19:30 / 00:00)
+    // Живая смена: пересчитываем раз в 15 секунд, чтобы 07:30 / 19:30 не проскакивали
     var shiftInfo by remember { mutableStateOf(ShiftSchedule.currentShift()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -112,6 +103,13 @@ fun HomeScreen(
             shiftInfo = ShiftSchedule.currentShift()
         }
     }
+
+    val records = store.records
+    val snapshot = remember(records) { homeSnapshot(records) }
+    var showAddSheet by remember { mutableStateOf(false) }
+    var showFill by remember { mutableStateOf(false) }
+
+    val updateState by UpdateController.state.collectAsState()
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -122,623 +120,863 @@ fun HomeScreen(
                 .fillMaxSize()
                 .safeDrawingPadding(),
         ) {
-            val useTwoPane = isLandscape || maxWidth >= 600.dp
-            val isCompactHeight = maxHeight < 460.dp
-            val isExpandedTablet = maxWidth >= 840.dp
-
-            if (useTwoPane) {
-                LandscapeOrTabletLayout(
-                    animationsEnabled = animationsEnabled,
-                    shiftInfo = shiftInfo,
-                    isCompactHeight = isCompactHeight,
-                    isExpandedTablet = isExpandedTablet,
+            val wide = maxWidth >= 600.dp
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (wide) {
+                        WideLayout(
+                            shiftInfo = shiftInfo,
+                            snapshot = snapshot,
+                            updateNotice = updateState,
+                            onShare = onShare,
+                            onNavigate = onNavigate,
+                            onOpenFill = { showFill = true },
+                            onAdd = { showAddSheet = true },
+                        )
+                    } else {
+                        PhoneLayout(
+                            shiftInfo = shiftInfo,
+                            snapshot = snapshot,
+                            updateNotice = updateState,
+                            onShare = onShare,
+                            onNavigate = onNavigate,
+                            onOpenFill = { showFill = true },
+                            onAdd = { showAddSheet = true },
+                        )
+                    }
+                }
+                HomeBottomBar(
                     onNavigate = onNavigate,
-                    onArchiveCurrentShift = { onArchiveCurrentShift(shiftInfo) },
-                    onShare = onShare,
-                )
-            } else {
-                PortraitPhoneLayout(
-                    animationsEnabled = animationsEnabled,
-                    shiftInfo = shiftInfo,
-                    onNavigate = onNavigate,
-                    onArchiveCurrentShift = { onArchiveCurrentShift(shiftInfo) },
-                    onShare = onShare,
                 )
             }
         }
     }
+
+    if (showFill && snapshot.fillTonnes > 0.0) {
+        PotashFillDialog(
+            percentLabel = PotashFill.percentLabel(snapshot.fillTonnes),
+            tonnesLabel = PotashFill.tonnesLabel(snapshot.fillTonnes),
+            onDismiss = { showFill = false },
+        )
+    }
+
+    if (showAddSheet) {
+        AddRecordSheet(
+            onDismiss = { showAddSheet = false },
+            onPick = { screen ->
+                haptics.tap()
+                showAddSheet = false
+                onNavigate(screen)
+            },
+        )
+    }
+
 }
 
+/* ————————————————— данные экрана ————————————————— */
+
+/** Показатели, которые видит пользователь на главном экране. */
+private data class HomeSnapshot(
+    val records: Int,
+    val totalTonnes: Double,
+    val exportCount: Int,
+    val exportTonnes: Double,
+    val rbCount: Int,
+    val rbTonnes: Double,
+    val packingCount: Int,
+    val packingTonnes: Double,
+    val potashCount: Int,
+    val potashClosing: Double,
+    val otherCount: Int,
+    val tareCount: Int,
+    val tareClosing: Int,
+) {
+    val fillTonnes: Double get() = if (potashClosing > 0.0) potashClosing else 0.0
+}
+
+private fun homeSnapshot(records: List<my.journal.data.JournalRecord>): HomeSnapshot {
+    var exportCount = 0
+    var exportTonnes = 0.0
+    var rbCount = 0
+    var rbTonnes = 0.0
+    var packingCount = 0
+    var packingTonnes = 0.0
+    var otherCount = 0
+    var tareCount = 0
+    var tareClosing = 0
+
+    records.forEach { rec ->
+        when (rec.sectionKey) {
+            "export" -> {
+                exportCount++
+                exportTonnes += parseExportRecord(rec.title, rec.note)
+                    .quantity.replace(',', '.').toDoubleOrNull() ?: 0.0
+            }
+            "local_rb" -> {
+                rbCount++
+                rbTonnes += parseExportRecord(rec.title, rec.note)
+                    .quantity.replace(',', '.').toDoubleOrNull() ?: 0.0
+            }
+            "packing_sites" -> {
+                packingCount++
+                packingTonnes += parsePackingRecord(rec.title, rec.note)
+                    .quantity.replace(',', '.').toDoubleOrNull() ?: 0.0
+            }
+            "other_transfers" -> otherCount++
+            "tare" -> {
+                tareCount++
+                tareClosing += TareFields.parse(rec.title, rec.note).closingInt
+            }
+        }
+    }
+    val potash = records.filter { it.sectionKey == "potash_warehouse" }
+    val potashClosing = if (potash.isEmpty()) 0.0 else computePotashSummary(potash).total.closing
+
+    return HomeSnapshot(
+        records = records.size,
+        totalTonnes = exportTonnes + rbTonnes + packingTonnes,
+        exportCount = exportCount,
+        exportTonnes = exportTonnes,
+        rbCount = rbCount,
+        rbTonnes = rbTonnes,
+        packingCount = packingCount,
+        packingTonnes = packingTonnes,
+        potashCount = potash.size,
+        potashClosing = potashClosing,
+        otherCount = otherCount,
+        tareCount = tareCount,
+        tareClosing = tareClosing,
+    )
+}
+
+/** Плитка раздела: иконка, название и живой счётчик. */
+private data class HomeTile(
+    val screen: AppScreen,
+    val title: String,
+    val value: String,
+    val iconRes: Int,
+    val accent: Color,
+)
+
+/* ————————————————— телефон ————————————————— */
+
 @Composable
-private fun PortraitPhoneLayout(
-    animationsEnabled: Boolean,
+private fun PhoneLayout(
     shiftInfo: ShiftInfo,
-    onNavigate: (AppScreen) -> Unit,
-    onArchiveCurrentShift: () -> Unit,
+    snapshot: HomeSnapshot,
+    updateNotice: UpdateState,
     onShare: () -> Unit,
+    onNavigate: (AppScreen) -> Unit,
+    onOpenFill: () -> Unit,
+    onAdd: () -> Unit,
 ) {
     val s = LocalUiScale.current
-    val fontScale = LocalDensity.current.fontScale.coerceIn(0.9f, 1.35f)
-    val updateState by UpdateController.state.collectAsState()
-    val checking = updateState is UpdateState.Checking
+    val haptics = rememberHaptics()
+    val tiles = remember(snapshot) { buildTiles(snapshot) }
 
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter,
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = s.dp(16f), vertical = s.dp(8f)),
+        verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
     ) {
-        val totalH = maxHeight
-        val isShort = totalH < 720.dp
-        val vPad = if (isShort) 8.dp else 12.dp
-        val sectionGap = if (isShort) 7.dp else 10.dp
-        val spacing = if (isShort) 6.dp else 9.dp
-        // 7 рядов кнопок: вычисляем высоту консервативно с учётом fontScale,
-        // а карточка анимации гибко занимает ровно оставшуюся высоту через weight(1f),
-        // чтобы карточка даты/смены НИКОГДА не сжималась и не обрезалась.
-        val topReserve = ((if (isShort) 128f else 148f) * fontScale.coerceAtMost(1.25f)).dp
-        val animReserve = if (isShort) 110.dp else 148.dp
-        // Кнопки занимают не больше реально доступного места: на низком экране
-        // высота кнопок уменьшается, а карточка анимации (weight(1f)) забирает остаток —
-        // так нижний ряд кнопок никогда не уезжает за пределы экрана.
-        val buttonsAvail = (totalH - vPad * 2 - topReserve - animReserve - sectionGap * 2)
-            .coerceAtLeast(0.dp)
-        val buttonHeight = ((buttonsAvail - spacing * 6) / 7f).coerceIn(40.dp, 58.dp)
+        HeaderRow(onShare = onShare)
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 580.dp)
-                .padding(horizontal = s.dp(16f), vertical = vPad),
-            horizontalAlignment = Alignment.Start,
-        ) {
-            // Заголовок строго вровень с левым краем карточки даты, анимации и всех кнопок
+        if (updateNotice is UpdateState.Available) {
+            UpdateCheckNotice(state = updateNotice)
+        }
+
+        ShiftHero(
+            shiftInfo = shiftInfo,
+            snapshot = snapshot,
+            onOpenFill = onOpenFill,
+        )
+
+        // плитки 2 в ряд
+        tiles.chunked(2).forEach { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
             ) {
-                AutoScaledText(
-                    text = stringResource(R.string.app_name).uppercase(RU_LOCALE),
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        lineHeight = MaterialTheme.typography.headlineLarge.fontSize,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Start,
-                    maxLines = 1,
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = s.dp(14f)),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = checking,
-                        modifier = Modifier.fillMaxWidth(),
-                        enter = expandHorizontally(
-                            spring(dampingRatio = 0.8f, stiffness = 300f),
-                            expandFrom = Alignment.End,
-                        ) + fadeIn(),
-                        exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
-                    ) {
-                        WavyProgressBar(progress = null)
-                    }
-                    UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
+                pair.forEach { tile ->
+                    HomeTileCard(
+                        tile = tile,
+                        onClick = {
+                            haptics.tap()
+                            onNavigate(tile.screen)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                Spacer(modifier = Modifier.width(s.dp(8f)))
-                ShareIconButton(onClick = onShare)
+                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
             }
-            Spacer(modifier = Modifier.height(if (isShort) 2.dp else 4.dp))
-            AutoScaledText(
-                text = stringResource(R.string.app_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Start,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(sectionGap))
-
-            DateAndShiftCard(
-                shiftInfo = shiftInfo,
-                compact = isShort,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(sectionGap))
-
-            AnimationHeroCard(
-                animationsEnabled = animationsEnabled,
-                height = null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            )
-
-            Spacer(modifier = Modifier.height(sectionGap))
-
-            // Основной блок кнопок — крупнее, без скролла, строго по краям карточек
-            ButtonsStack(
-                buttonHeight = buttonHeight,
-                spacing = spacing,
-                onNavigate = onNavigate,
-                onArchiveCurrentShift = onArchiveCurrentShift,
-                onShare = onShare,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
+
+        PrimaryAction(text = "+ НОВАЯ ЗАПИСЬ", onClick = { haptics.confirm(); onAdd() })
+        Spacer(modifier = Modifier.height(s.dp(4f)))
     }
 }
 
+/* ————————————————— планшет / альбомная ориентация ————————————————— */
+
 @Composable
-private fun LandscapeOrTabletLayout(
-    animationsEnabled: Boolean,
+private fun WideLayout(
     shiftInfo: ShiftInfo,
-    isCompactHeight: Boolean,
-    isExpandedTablet: Boolean,
-    onNavigate: (AppScreen) -> Unit,
-    onArchiveCurrentShift: () -> Unit,
+    snapshot: HomeSnapshot,
+    updateNotice: UpdateState,
     onShare: () -> Unit,
+    onNavigate: (AppScreen) -> Unit,
+    onOpenFill: () -> Unit,
+    onAdd: () -> Unit,
 ) {
     val s = LocalUiScale.current
-    val horizontalPad = if (isExpandedTablet) s.dp(28f) else s.dp(18f)
-    val verticalPad = if (isCompactHeight) s.dp(10f) else s.dp(18f)
-    val paneGap = if (isExpandedTablet) s.dp(28f) else s.dp(18f)
-    val buttonSpacing = if (isCompactHeight) 5.dp else 8.dp
-
-    val updateState by UpdateController.state.collectAsState()
-    val checking = updateState is UpdateState.Checking
+    val haptics = rememberHaptics()
+    val tiles = remember(snapshot) { buildTiles(snapshot) }
 
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = horizontalPad, vertical = verticalPad),
-        horizontalArrangement = Arrangement.spacedBy(paneGap),
-        verticalAlignment = Alignment.Top,
+            .padding(horizontal = s.dp(18f), vertical = s.dp(10f)),
+        horizontalArrangement = Arrangement.spacedBy(s.dp(14f)),
     ) {
-        // Левая панель: строго на всю высоту, как и правый блок кнопок.
-        // Верхняя граница букв «ЖУРНАЛ» вровень с верхом кнопки «ОТГРУЗКА НА ЭКСПОРТ»,
-        // нижняя граница карточки анимации — вровень с низом «НАСТРОЙКИ» / «ПОДЕЛИТЬСЯ».
         Column(
             modifier = Modifier
-                .weight(0.46f)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.Start,
+                .weight(0.38f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AutoScaledText(
-                        text = stringResource(R.string.app_name).uppercase(RU_LOCALE),
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            lineHeight = MaterialTheme.typography.headlineLarge.fontSize,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Start,
-                        maxLines = 1,
-                        modifier = Modifier.offset(y = (-2).dp),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        androidx.compose.animation.AnimatedVisibility(visible = checking, enter = fadeIn(), exit = fadeOut()) {
-                            WavyProgressBar(progress = null)
-                        }
-                        UpdateCheckNotice(state = updateState, textAlign = TextAlign.End)
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    ShareIconButton(onClick = onShare)
-                }
-                Spacer(modifier = Modifier.height(if (isCompactHeight) 2.dp else 4.dp))
-                AutoScaledText(
-                    text = stringResource(R.string.app_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Start,
-                    maxLines = 1,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            HeaderRow(onShare = onShare)
+            if (updateNotice is UpdateState.Available) {
+                UpdateCheckNotice(state = updateNotice)
             }
-
-            Spacer(modifier = Modifier.height(if (isCompactHeight) 8.dp else 12.dp))
-
-            DateAndShiftCard(
-                shiftInfo = shiftInfo,
-                compact = isCompactHeight,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp),
-            )
-
-            Spacer(modifier = Modifier.height(if (isCompactHeight) 8.dp else 12.dp))
-
-            AnimationHeroCard(
-                animationsEnabled = animationsEnabled,
-                height = null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .weight(1f),
-            )
+            ShiftHero(shiftInfo = shiftInfo, snapshot = snapshot, onOpenFill = onOpenFill)
+            KpiRow(snapshot = snapshot)
         }
 
-        // Правая панель: кнопки строго на всю высоту (полная симметрия с левой панелью)
-        BoxWithConstraints(
+        Column(
             modifier = Modifier
-                .weight(0.54f)
-                .fillMaxHeight(),
-            contentAlignment = Alignment.TopCenter,
+                .weight(0.62f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
         ) {
-            val btnH = ((maxHeight - buttonSpacing * 6) / 7f).coerceIn(36.dp, 64.dp)
-            ButtonsStack(
-                buttonHeight = btnH,
-                spacing = buttonSpacing,
-                onNavigate = onNavigate,
-                onArchiveCurrentShift = onArchiveCurrentShift,
-                onShare = onShare,
+            tiles.chunked(3).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                ) {
+                    row.forEach { tile ->
+                        HomeTileCard(
+                            tile = tile,
+                            onClick = {
+                                haptics.tap()
+                                onNavigate(tile.screen)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    PrimaryAction(text = "+ НОВАЯ ЗАПИСЬ", onClick = { haptics.confirm(); onAdd() })
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    SecondaryAction(
+                        text = "ЗАКРЫТЬ СМЕНУ",
+                        onClick = {
+                            haptics.tap()
+                            onNavigate(AppScreen.ShiftClose)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/* ————————————————— блоки ————————————————— */
+
+@Composable
+private fun HeaderRow(onShare: () -> Unit) {
+    val s = LocalUiScale.current
+    val haptics = rememberHaptics()
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            AutoScaledText(
+                text = "ЖУРНАЛ СМЕНЫ",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            Text(
+                text = ShiftSchedule.currentShift().dateLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .size(s.dp(40f))
+                .clip(CircleShape)
+                .clickable { haptics.tap(); onShare() },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_share),
+                    contentDescription = "ПОДЕЛИТЬСЯ",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(s.dp(19f)),
+                )
+            }
+        }
+    }
+}
+
+/** Карточка смены: смена, время, тонны и полоса заполняемости чаши. */
+@Composable
+private fun ShiftHero(
+    shiftInfo: ShiftInfo,
+    snapshot: HomeSnapshot,
+    onOpenFill: () -> Unit,
+) {
+    val s = LocalUiScale.current
+    val haptics = rememberHaptics()
+    val heroBg = MaterialTheme.colorScheme.inverseSurface
+    val heroText = MaterialTheme.colorScheme.inverseOnSurface
+    val fillPercent = PotashFill.cappedPercent(snapshot.fillTonnes)
+    val hasFill = snapshot.fillTonnes > 0.0
+
+    Surface(
+        shape = RoundedCornerShape(s.dp(20f)),
+        color = heroBg,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(s.dp(14f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
+        ) {
+            AutoScaledText(
+                text = "${shiftInfo.shiftTitle.uppercase()} · ${if (shiftInfo.isDayShift) "ДЕНЬ" else "НОЧЬ"}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = heroText,
+                maxLines = 1,
+            )
+            Text(
+                text = "${shiftInfo.periodLabel} · смена идёт",
+                style = MaterialTheme.typography.labelSmall,
+                color = heroText.copy(alpha = 0.7f),
+                maxLines = 1,
+            )
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 500.dp),
+                    .padding(top = s.dp(4f)),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = Numbers.tonnes(snapshot.totalTonnes),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    )
+                    Text(
+                        text = "отгружено · записей: ${snapshot.records}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = heroText.copy(alpha = 0.7f),
+                    )
+                }
+                if (hasFill) {
+                    Surface(
+                        shape = RoundedCornerShape(s.dp(12f)),
+                        color = heroText.copy(alpha = 0.12f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(s.dp(12f)))
+                            .clickable { haptics.tap(); onOpenFill() },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = s.dp(10f), vertical = s.dp(6f)),
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            Text(
+                                text = "чаша ${PotashFill.percentLabel(snapshot.fillTonnes)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = heroText,
+                            )
+                            Text(
+                                text = "3D →",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = heroText.copy(alpha = 0.7f),
+                            )
+                        }
+                    }
+                }
+            }
+            if (hasFill) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = s.dp(4f))
+                        .height(s.dp(6f))
+                        .clip(RoundedCornerShape(s.dp(3f)))
+                        .background(heroText.copy(alpha = 0.18f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fillPercent.toFloat() / 100f)
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(s.dp(3f)))
+                            .background(Color(0xFFC19A8B)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KpiRow(snapshot: HomeSnapshot) {
+    val s = LocalUiScale.current
+    val items = listOf(
+        snapshot.records.toString() to "записей",
+        Numbers.tonnes(snapshot.totalTonnes) to "экспорт + РБ + фасовка",
+        Numbers.tonnes(snapshot.potashClosing) to "в чаше",
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
+    ) {
+        items.forEach { (value, label) ->
+            Surface(
+                shape = RoundedCornerShape(s.dp(16f)),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(modifier = Modifier.padding(s.dp(10f))) {
+                    AutoScaledText(
+                        text = value,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        minFontSize = 8.sp,
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeTileCard(
+    tile: HomeTile,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalUiScale.current
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(s.dp(18f)),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+        modifier = modifier
+            .clip(RoundedCornerShape(s.dp(18f)))
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = s.dp(92f))
+                .padding(s.dp(12f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(s.dp(9f)),
+                    color = tile.accent.copy(alpha = 0.16f),
+                    modifier = Modifier.size(s.dp(26f)),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(tile.iconRes),
+                            contentDescription = null,
+                            tint = tile.accent,
+                            modifier = Modifier.size(s.dp(15f)),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "›",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            AutoScaledText(
+                text = tile.title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+                maxLines = 1,
+                minFontSize = 8.sp,
+            )
+            AutoScaledText(
+                text = tile.value,
+                style = MaterialTheme.typography.labelSmall,
+                color = tile.accent,
+                maxLines = 1,
+                minFontSize = 7.5.sp,
             )
         }
     }
 }
 
 @Composable
-private fun DateAndShiftCard(
-    shiftInfo: ShiftInfo,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun PrimaryAction(text: String, onClick: () -> Unit) {
     val s = LocalUiScale.current
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(s.dp(20f)),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-        ),
+        shape = RoundedCornerShape(s.dp(16f)),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(s.dp(16f)))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = s.dp(48f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            AutoScaledText(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimary,
+                maxLines = 1,
+                minFontSize = 9.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = s.dp(10f)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SecondaryAction(text: String, onClick: () -> Unit) {
+    val s = LocalUiScale.current
+    Surface(
+        shape = RoundedCornerShape(s.dp(16f)),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(s.dp(16f)))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = s.dp(48f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            AutoScaledText(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+                minFontSize = 9.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = s.dp(10f)),
+            )
+        }
+    }
+}
+
+/* ————————————————— нижняя навигация и лист разделов ————————————————— */
+
+@Composable
+private fun HomeBottomBar(onNavigate: (AppScreen) -> Unit) {
+    val s = LocalUiScale.current
+    val haptics = rememberHaptics()
+    val items = listOf(
+        Triple("ГЛАВНАЯ", R.drawable.ic_tile_journal, null),
+        Triple("АНАЛИТИКА", R.drawable.ic_analytics, AppScreen.Analytics),
+        Triple("АРХИВ", R.drawable.ic_archive, AppScreen.Archive),
+        Triple("НАСТРОЙКИ", R.drawable.ic_settings, AppScreen.Settings),
+    )
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = s.dp(16f), vertical = if (compact) s.dp(9f) else s.dp(12f)),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .navigationBarsPadding()
+                .padding(vertical = s.dp(6f)),
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = s.dp(10f)),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                horizontalAlignment = Alignment.Start,
-            ) {
-                AutoScaledText(
-                    text = shiftInfo.dateLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Start,
-                    maxLines = 1,
-                )
-                AutoScaledText(
-                    text = shiftInfo.periodLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                    textAlign = TextAlign.Start,
-                    maxLines = 1,
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(s.dp(14f)),
-                color = MaterialTheme.colorScheme.primaryContainer,
-            ) {
-                AutoScaledText(
-                    text = shiftInfo.shiftTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = s.dp(12f), vertical = s.dp(6f)),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnimationHeroCard(
-    animationsEnabled: Boolean,
-    height: Dp?,
-    modifier: Modifier = Modifier,
-) {
-    // Без внешней карточки и рамки — полосы анимации лежат прямо на фоне экрана
-    Box(
-        modifier = if (height != null) modifier.height(height) else modifier,
-    ) {
-        OpposingTrafficAnimation(
-            enabled = animationsEnabled,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-
-@Composable
-private fun ButtonsStack(
-    buttonHeight: Dp,
-    spacing: Dp,
-    onNavigate: (AppScreen) -> Unit,
-    onArchiveCurrentShift: () -> Unit,
-    onShare: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptics = rememberHaptics()
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(spacing),
-    ) {
-        MainSections.forEach { section ->
-            if (section.screen == AppScreen.Tare) {
-                // «ТАРА» уже отрисована в одной строке с «ПРОЧИЕ ПЕРЕМЕЩЕНИЯ»
-            } else if (section.screen == AppScreen.OtherTransfers) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
+            items.forEach { (label, iconRes, screen) ->
+                val active = screen == null
+                val tint = if (active) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(s.dp(12f)))
+                        .clickable(enabled = screen != null) {
+                            if (screen != null) {
+                                haptics.tap()
+                                onNavigate(screen)
+                            }
+                        }
+                        .padding(horizontal = s.dp(10f), vertical = s.dp(4f)),
                 ) {
-                    SectionActionButton(
-                        text = stringResource(R.string.btn_other_transfers),
-                        iconRes = R.drawable.ic_transfer,
-                        height = buttonHeight,
-                        compact = true,
-                        onClick = {
-                            haptics.tap()
-                            onNavigate(AppScreen.OtherTransfers)
+                    Surface(
+                        shape = CircleShape,
+                        color = if (active) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
                         },
-                        modifier = Modifier.weight(1f),
-                    )
-                    SectionActionButton(
-                        text = stringResource(R.string.btn_tare),
-                        iconRes = R.drawable.ic_tare,
-                        height = buttonHeight,
-                        compact = true,
-                        onClick = {
-                            haptics.tap()
-                            onNavigate(AppScreen.Tare)
-                        },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.size(s.dp(28f)),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(iconRes),
+                                contentDescription = label,
+                                tint = tint,
+                                modifier = Modifier.size(s.dp(17f)),
+                            )
+                        }
+                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        color = tint,
+                        maxLines = 1,
                     )
                 }
-            } else if (section.screen == AppScreen.Archive) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
-                ) {
-                    SectionActionButton(
-                        text = "СМОТРЕТЬ АРХИВ",
-                        iconRes = R.drawable.ic_archive,
-                        height = buttonHeight,
-                        compact = true,
-                        onClick = {
-                            haptics.tap()
-                            onNavigate(AppScreen.Archive)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    SectionActionButton(
-                        text = "ДОБАВИТЬ В АРХИВ",
-                        iconRes = R.drawable.ic_add,
-                        height = buttonHeight,
-                        compact = true,
-                        onClick = {
-                            haptics.confirm()
-                            onArchiveCurrentShift()
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            } else {
-                SectionActionButton(
-                    text = stringResource(section.titleRes),
-                    iconRes = section.iconRes,
-                    height = buttonHeight,
-                    compact = false,
-                    onClick = {
-                        haptics.tap()
-                        onNavigate(section.screen)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            SecondaryActionButton(
-                text = stringResource(R.string.btn_settings),
-                height = buttonHeight,
-                onClick = {
-                    haptics.tap()
-                    onNavigate(AppScreen.Settings)
-                },
-                modifier = Modifier.weight(1f),
-            )
-            SecondaryActionButton(
-                text = stringResource(R.string.btn_analytics),
-                height = buttonHeight,
-                onClick = {
-                    haptics.tap()
-                    onNavigate(AppScreen.Analytics)
-                },
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }
 
-/**
- * Круглая контурная кнопка «поделиться» в правом верхнем углу главного экрана.
- * По кнопке периодически пробегает блик (анимация блеска).
- */
+/** Нижний лист «+ НОВАЯ ЗАПИСЬ»: выбор раздела одним тапом. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShareIconButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun AddRecordSheet(
+    onDismiss: () -> Unit,
+    onPick: (AppScreen) -> Unit,
 ) {
     val s = LocalUiScale.current
-    val haptics = rememberHaptics()
-    val shimmerTransition = rememberInfiniteTransition(label = "share_shimmer")
-    val shimmer by shimmerTransition.animateFloat(
-        initialValue = -0.5f,
-        targetValue = 1.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "share_shimmer_progress",
-    )
-
-    OutlinedIconButton(
-        onClick = {
-            haptics.tap()
-            onClick()
-        },
-        shape = CircleShape,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-        modifier = modifier.size(s.dp(40f)),
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .padding(horizontal = s.dp(16f))
+                .padding(bottom = s.dp(20f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_share),
-                contentDescription = "Поделиться отчётом",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(s.dp(19f)),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawBehind {
-                        val w = size.width
-                        val startX = shimmer * w * 2f - w
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.38f),
-                                    Color.Transparent,
-                                ),
-                                start = Offset(startX, 0f),
-                                end = Offset(startX + w * 0.8f, size.height),
-                            ),
-                        )
-                    },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SectionActionButton(
-    text: String,
-    @DrawableRes iconRes: Int,
-    height: Dp,
-    compact: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val s = LocalUiScale.current
-    val upperText = text.uppercase(RU_LOCALE)
-    val iconSize = if (compact) s.dp(17f) else s.dp(23f)
-    val sidePad = if (compact) s.dp(9f) else s.dp(16f)
-    val textInset = if (compact) s.dp(19f) else s.dp(32f)
-    val baseFont = MaterialTheme.typography.labelLarge
-    val fontStyle = if (compact) {
-        baseFont.copy(fontSize = (baseFont.fontSize.value * 0.96f).sp, fontWeight = FontWeight.SemiBold)
-    } else {
-        baseFont.copy(fontSize = (baseFont.fontSize.value * 1.07f).sp, fontWeight = FontWeight.SemiBold)
-    }
-
-    FilledTonalButton(
-        onClick = onClick,
-        modifier = modifier.height(height),
-        shape = RoundedCornerShape(s.dp(20f)),
-        contentPadding = PaddingValues(horizontal = sidePad, vertical = 2.dp),
-        colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ),
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .size(iconSize),
-            )
             AutoScaledText(
-                text = upperText,
-                style = fontStyle,
-                textAlign = TextAlign.Center,
+                text = "КУДА ДОБАВИТЬ ЗАПИСЬ",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
-                minFontSize = 6.0.sp,
-                maxSteps = 16,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = textInset),
+                modifier = Modifier.fillMaxWidth(),
             )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = s.dp(420f)),
+                contentPadding = PaddingValues(bottom = s.dp(8f)),
+                verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
+            ) {
+                items(MainSections) { meta ->
+                    Surface(
+                        shape = RoundedCornerShape(s.dp(14f)),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(s.dp(14f)))
+                            .clickable { onPick(meta.screen) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = s.dp(12f), vertical = s.dp(10f)),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(meta.iconRes),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(s.dp(20f)),
+                            )
+                            Spacer(modifier = Modifier.width(s.dp(10f)))
+                            AutoScaledText(
+                                text = stringResource(meta.titleRes).uppercase(),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                minFontSize = 8.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "›",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(s.dp(14f)),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(s.dp(14f)))
+                            .clickable { onPick(AppScreen.OtherTransfers) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = s.dp(12f), vertical = s.dp(10f)),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_transfer),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(s.dp(20f)),
+                            )
+                            Spacer(modifier = Modifier.width(s.dp(10f)))
+                            AutoScaledText(
+                                text = "ПРОЧИЕ ПЕРЕМЕЩЕНИЯ",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                minFontSize = 8.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "›",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-@Composable
-private fun SecondaryActionButton(
-    text: String,
-    height: Dp,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val s = LocalUiScale.current
-    val upperText = text.uppercase(RU_LOCALE)
-    val baseFont = MaterialTheme.typography.labelLarge
-    val fontStyle = baseFont.copy(
-        fontSize = (baseFont.fontSize.value * 1.04f).sp,
-        fontWeight = FontWeight.SemiBold,
-    )
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.height(height),
-        shape = RoundedCornerShape(s.dp(20f)),
-        contentPadding = PaddingValues(horizontal = s.dp(14f), vertical = 2.dp),
-    ) {
-        AutoScaledText(
-            text = upperText,
-            style = fontStyle,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            minFontSize = 6.0.sp,
-            maxSteps = 16,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
+/* ————————————————— плитки ————————————————— */
+
+private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(
+    HomeTile(
+        screen = AppScreen.Export,
+        title = "ЭКСПОРТ",
+        value = if (snapshot.exportCount == 0) {
+            "нет записей"
+        } else {
+            "${snapshot.exportCount} записей · ${Numbers.tonnes(snapshot.exportTonnes)}"
+        },
+        iconRes = R.drawable.ic_export,
+        accent = Color(0xFF1B4F8A),
+    ),
+    HomeTile(
+        screen = AppScreen.LocalRb,
+        title = "ПО РБ",
+        value = if (snapshot.rbCount == 0) {
+            "нет записей"
+        } else {
+            "${snapshot.rbCount} записей · ${Numbers.tonnes(snapshot.rbTonnes)}"
+        },
+        iconRes = R.drawable.ic_local_rb,
+        accent = Color(0xFF1B4F8A),
+    ),
+    HomeTile(
+        screen = AppScreen.PackingSites,
+        title = "ФАСОВКА",
+        value = if (snapshot.packingCount == 0) {
+            "нет записей"
+        } else {
+            "${snapshot.packingCount} записей · ${Numbers.tonnes(snapshot.packingTonnes)}"
+        },
+        iconRes = R.drawable.ic_packing,
+        accent = Color(0xFF1B4F8A),
+    ),
+    HomeTile(
+        screen = AppScreen.PotashWarehouse,
+        title = "СКЛАД КАЛИЯ",
+        value = if (snapshot.potashCount == 0) {
+            "нет записей"
+        } else {
+            "${PotashFill.percentLabel(snapshot.potashClosing)} · ${Numbers.tonnes(snapshot.potashClosing)}"
+        },
+        iconRes = R.drawable.ic_warehouse,
+        accent = Color(0xFFC19A8B),
+    ),
+    HomeTile(
+        screen = AppScreen.OtherTransfers,
+        title = "ПРОЧИЕ",
+        value = if (snapshot.otherCount == 0) "нет записей" else "${snapshot.otherCount} записей",
+        iconRes = R.drawable.ic_transfer,
+        accent = Color(0xFF5D6B7A),
+    ),
+    HomeTile(
+        screen = AppScreen.Tare,
+        title = "ТАРА",
+        value = if (snapshot.tareCount == 0) {
+            "нет записей"
+        } else {
+            "остаток ${snapshot.tareClosing} шт"
+        },
+        iconRes = R.drawable.ic_tare,
+        accent = Color(0xFF5D6B7A),
+    ),
+)

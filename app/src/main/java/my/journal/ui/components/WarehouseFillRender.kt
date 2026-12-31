@@ -223,9 +223,9 @@ private fun DrawScope.drawNeonBowl(
     val minY = all.minOf { it.y }
     val maxY = all.maxOf { it.y }
     // справа оставляем полосу под шкалу высоты, чаша занимает остальное и масштабируется сама
-    val axisReserve = minOf(w * 0.18f, 64f)
+    val axisReserve = minOf(w * 0.17f, 60f)
     val usable = w - axisReserve
-    val scale = minOf(usable * 0.96f / (maxX - minX), h * 0.74f / (maxY - minY))
+    val scale = minOf(usable * 0.97f / (maxX - minX), h * 0.74f / (maxY - minY))
     val cx = usable / 2f + 2f - (minX + maxX) / 2f * scale
     val cy = h * 0.48f - (minY + maxY) / 2f * scale
 

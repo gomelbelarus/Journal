@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -297,17 +296,17 @@ private fun PhoneLayout(
                     snapshot = snapshot,
                     onOpenFill = onOpenFill,
                 )
+                // Плитки распределяются по свободной высоте: карточки остаются
+                // нормального размера, а пустое место уходит в промежутки между рядами
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                    verticalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     rows.forEach { pair ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
                         ) {
                             pair.forEach { tile ->
@@ -317,9 +316,7 @@ private fun PhoneLayout(
                                         haptics.tap()
                                         onNavigate(tile.screen)
                                     },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight(),
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                             if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
@@ -415,8 +412,8 @@ private fun WideLayout(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.SpaceEvenly,
         ) {
             tiles.chunked(3).forEach { row ->
                 Row(
@@ -502,151 +499,12 @@ private fun HeaderRow(onShare: () -> Unit) {
     }
 }
 
-/** Карточка смены: смена, время, тонны и полоса заполняемости чаши. */
-@Composable
-private fun ShiftHero(
-    shiftInfo: ShiftInfo,
-    snapshot: HomeSnapshot,
-    onOpenFill: () -> Unit,
-) {
-    val s = LocalUiScale.current
-    val haptics = rememberHaptics()
-    // Цвета Material 3: карточка смены — primaryContainer, без «чёрного» блока
-    val heroBg = MaterialTheme.colorScheme.primaryContainer
-    val heroText = MaterialTheme.colorScheme.onPrimaryContainer
-    val fillPercent = PotashFill.cappedPercent(snapshot.fillTonnes)
-    val hasFill = snapshot.fillTonnes > 0.0
-
-    Surface(
-        shape = RoundedCornerShape(s.dp(20f)),
-        color = heroBg,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(s.dp(14f)),
-            verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
-        ) {
-            AutoScaledText(
-                text = "${shiftInfo.shiftTitle.uppercase()} · ${if (shiftInfo.isDayShift) "ДЕНЬ" else "НОЧЬ"}",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = heroText,
-                maxLines = 1,
-            )
-            Text(
-                text = "${shiftInfo.periodLabel} · смена идёт",
-                style = MaterialTheme.typography.labelSmall,
-                color = heroText.copy(alpha = 0.7f),
-                maxLines = 1,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = s.dp(4f)),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = Numbers.tonnes(snapshot.totalTonnes),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "отгружено · записей: ${snapshot.records}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = heroText.copy(alpha = 0.7f),
-                    )
-                }
-                if (hasFill) {
-                    Surface(
-                        shape = RoundedCornerShape(s.dp(12f)),
-                        color = heroText.copy(alpha = 0.12f),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(s.dp(12f)))
-                            .clickable { haptics.tap(); onOpenFill() },
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = s.dp(10f), vertical = s.dp(6f)),
-                            horizontalAlignment = Alignment.End,
-                        ) {
-                            Text(
-                                text = "чаша ${PotashFill.percentLabel(snapshot.fillTonnes)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = heroText,
-                            )
-                            Text(
-                                text = "3D →",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = heroText.copy(alpha = 0.7f),
-                            )
-                        }
-                    }
-                }
-            }
-            if (hasFill) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = s.dp(4f))
-                        .height(s.dp(6f))
-                        .clip(RoundedCornerShape(s.dp(3f)))
-                        .background(heroText.copy(alpha = 0.18f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(fillPercent.toFloat() / 100f)
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(s.dp(3f)))
-                            .background(Color(0xFFC19A8B)),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun KpiRow(snapshot: HomeSnapshot) {
-    val s = LocalUiScale.current
-    val items = listOf(
-        snapshot.records.toString() to "записей",
-        Numbers.tonnes(snapshot.totalTonnes) to "экспорт + РБ + фасовка",
-        Numbers.tonnes(snapshot.potashClosing) to "в чаше",
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
-    ) {
-        items.forEach { (value, label) ->
-            Surface(
-                shape = RoundedCornerShape(s.dp(16f)),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                modifier = Modifier.weight(1f),
-            ) {
-                Column(modifier = Modifier.padding(s.dp(10f))) {
-                    AutoScaledText(
-                        text = value,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        minFontSize = 8.sp,
-                    )
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                    )
-                }
-            }
-        }
-    }
-}
-
+/**
+ * Плитка раздела на главном экране.
+ *
+ * Иконка крупная и по центру, ниже название и живая сводка — карточка выглядит
+ * аккуратно при любой высоте и остаётся читаемой на телефоне и на планшете.
+ */
 @Composable
 private fun HomeTileCard(
     tile: HomeTile,
@@ -656,71 +514,60 @@ private fun HomeTileCard(
     val s = LocalUiScale.current
     val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(s.dp(18f)),
+        shape = RoundedCornerShape(s.dp(22f)),
         color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
         modifier = modifier
-            .clip(RoundedCornerShape(s.dp(18f)))
+            .clip(RoundedCornerShape(s.dp(22f)))
             .clickable(onClick = onClick),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .heightIn(min = s.dp(88f))
-                .padding(s.dp(12f)),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .heightIn(min = s.dp(112f))
+                .padding(horizontal = s.dp(12f), vertical = s.dp(14f)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                shape = CircleShape,
+                color = tile.accent.copy(alpha = 0.14f),
+                modifier = Modifier.size(s.dp(56f)),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(s.dp(9f)),
-                    color = tile.accent.copy(alpha = 0.16f),
-                    modifier = Modifier.size(s.dp(26f)),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painter = painterResource(tile.iconRes),
-                            contentDescription = null,
-                            tint = tile.accent,
-                            modifier = Modifier.size(s.dp(15f)),
-                        )
-                    }
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(tile.iconRes),
+                        contentDescription = null,
+                        tint = tile.accent,
+                        modifier = Modifier.size(s.dp(30f)),
+                    )
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = "›",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurfaceVariant,
-                )
             }
-            Column(
+            Spacer(modifier = Modifier.height(s.dp(9f)))
+            AutoScaledText(
+                text = tile.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                minFontSize = 8.sp,
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(s.dp(3f)),
-            ) {
-                AutoScaledText(
-                    text = tile.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    minFontSize = 8.sp,
-                )
-                AutoScaledText(
-                    text = tile.value,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = tile.accent,
-                    maxLines = 2,
-                    minFontSize = 7.5.sp,
-                )
-            }
+            )
+            Spacer(modifier = Modifier.height(s.dp(3f)))
+            AutoScaledText(
+                text = tile.value,
+                style = MaterialTheme.typography.labelSmall,
+                color = tile.accent,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                minFontSize = 7.5.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
 
-@Composable
 private fun PrimaryAction(text: String, onClick: () -> Unit) {
     val s = LocalUiScale.current
     Surface(
@@ -946,7 +793,7 @@ private fun AddRecordSheet(
 private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(
     HomeTile(
         screen = AppScreen.Export,
-        title = "ЭКСПОРТ",
+        title = "ОТГРУЗКА ЭКСПОРТ",
         value = if (snapshot.exportCount == 0) {
             "нет записей"
         } else {
@@ -957,7 +804,7 @@ private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(
     ),
     HomeTile(
         screen = AppScreen.LocalRb,
-        title = "ПО РБ",
+        title = "ОТГРУЗКА ПО РБ",
         value = if (snapshot.rbCount == 0) {
             "нет записей"
         } else {
@@ -968,7 +815,7 @@ private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(
     ),
     HomeTile(
         screen = AppScreen.PackingSites,
-        title = "ФАСОВКА",
+        title = "ФАСОВКА НА ПЛОЩАДКИ",
         value = if (snapshot.packingCount == 0) {
             "нет записей"
         } else {
@@ -990,7 +837,7 @@ private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(
     ),
     HomeTile(
         screen = AppScreen.OtherTransfers,
-        title = "ПРОЧИЕ",
+        title = "ПРОЧИЕ ПЕРЕМЕЩЕНИЯ",
         value = if (snapshot.otherCount == 0) "нет записей" else "${snapshot.otherCount} записей",
         iconRes = R.drawable.ic_transfer,
         accent = Color(0xFF5D6B7A),

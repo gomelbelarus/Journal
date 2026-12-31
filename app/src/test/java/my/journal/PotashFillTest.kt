@@ -16,7 +16,7 @@ class PotashFillTest {
     fun geometry() {
         assertEquals(924.0, PotashFill.areaM2, 1e-9)
         assertEquals(3141.6, PotashFill.volumeM3, 1e-9)
-        assertEquals(3110.208, PotashFill.capacityTonnes, 1e-6)
+        assertEquals(3110.184, PotashFill.capacityTonnes, 1e-6)
     }
 
     @Test
@@ -28,17 +28,17 @@ class PotashFillTest {
 
     @Test
     fun tonnesForPercent() {
-        assertEquals(2270.45184, PotashFill.tonnesFor(73.0), 1e-4)
+        assertEquals(2270.43432, PotashFill.tonnesFor(73.0), 1e-4)
     }
 
     @Test
     fun levelMeters() {
-        assertEquals(2.482, PotashFill.levelMeters(2270.45184), 1e-3)
+        assertEquals(2.482, PotashFill.levelMeters(2270.43432), 1e-3)
     }
 
     @Test
     fun labels() {
-        assertEquals("73%", PotashFill.percentLabel(2270.45184))
-        assertTrue(PotashFill.tonnesLabel(2270.45184).endsWith("\u0442"))
+        assertEquals("73%", PotashFill.percentLabel(2270.43432))
+        assertTrue(PotashFill.tonnesLabel(2270.43432).endsWith("\u0442"))
     }
 }

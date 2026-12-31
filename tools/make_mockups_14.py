@@ -182,10 +182,10 @@ def draw_tile(d, th, x, y, w, h, key, title, value, k):
     text(d, (cx, ty + int(2 * k)), value, int(8.5 * k), accent, anchor="ma")
 
 
-def draw_primary(d, th, x, y, w, k, label="+ НОВАЯ ЗАПИСЬ"):
+def draw_secondary(d, th, x, y, w, k, label="ЗАКРЫТЬ СМЕНУ"):
     h = int(52 * k)
-    d.rounded_rectangle([x, y, x + w, y + h], radius=int(26 * k), fill=th.primary)
-    text(d, (x + w // 2, y + h // 2), label, int(13 * k), th.on_primary, bold=True, anchor="mm")
+    d.rounded_rectangle([x, y, x + w, y + h], radius=int(26 * k), outline=th.primary, width=max(2, int(1.8 * k)))
+    text(d, (x + w // 2, y + h // 2), label, int(13 * k), th.primary, bold=True, anchor="mm")
 
 
 def draw_bottom_bar(d, th, x, y, w, h, k):
@@ -256,7 +256,7 @@ def screen_phone(th, w=360, h=780, k=3):
         x = pad + col * (tile_w + int(10 * k))
         y = start_y + row * (tile_h + gap)
         draw_tile(d, th, x, y, tile_w, tile_h, key, title, value, k)
-    draw_primary(d, th, pad, btn_y, w * k - pad * 2, k)
+    draw_secondary(d, th, pad, btn_y, w * k - pad * 2, k)
     draw_bottom_bar(d, th, 0, bar_top, w * k, bar_h, k)
     return img
 
@@ -295,12 +295,7 @@ def screen_wide(th, w=1104, h=884, k=1.35):
         y = start + row * (tile_h + gap)
         draw_tile(d, th, x, y, tile_w, tile_h, key, title, value, k)
     btns_y = h * k - int(66 * k)
-    draw_primary(d, th, right_x, btns_y, (right_w - int(10 * k)) / 2, k)
-    bx = right_x + (right_w - int(10 * k)) / 2 + int(10 * k)
-    d.rounded_rectangle([bx, btns_y, bx + (right_w - int(10 * k)) / 2, btns_y + int(52 * k)],
-                        radius=int(26 * k), outline=th.primary, width=max(2, int(1.8 * k)))
-    text(d, (bx + (right_w - int(10 * k)) / 4, btns_y + int(26 * k)), "ЗАКРЫТЬ СМЕНУ", int(12 * k),
-         th.primary, bold=True, anchor="mm")
+    draw_secondary(d, th, right_x, btns_y, right_w, k)
     return img
 
 

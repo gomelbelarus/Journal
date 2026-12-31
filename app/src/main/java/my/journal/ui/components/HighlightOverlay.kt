@@ -2136,8 +2136,8 @@ private fun HomePultDemo(modifier: Modifier = Modifier) {
     val heroIn = easeOut(t, 0.04f, 0.14f)
     val tonnesShown = 1677.37f * easeOut(t, 0.06f, 0.24f)
     val bowlShown = 0.54f * easeOut(t, 0.10f, 0.30f)
-    val sheetIn = easeOut(t, 0.74f, 0.86f)
-    val addTap = pulseDip(t, 0.70f, 0.03f)
+    val tileTap = pulseDip(t, 0.66f, 0.035f)
+    val sectionIn = easeOut(t, 0.72f, 0.86f)
 
     val tiles = listOf(
         Triple("ОТГРУЗКА ЭКСПОРТ", R.drawable.ic_export, "3 записи · 412,5 т"),
@@ -2299,25 +2299,6 @@ private fun HomePultDemo(modifier: Modifier = Modifier) {
                 }
             }
 
-            // Кнопка новой записи
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height((h * 0.055f).dp)
-                    .scale(1f + addTap * 0.03f)
-                    .clip(CircleShape)
-                    .background(cs.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "+ НОВАЯ ЗАПИСЬ",
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onPrimary,
-                    maxLines = 1,
-                )
-            }
-
             // Нижнее меню
             Row(
                 modifier = Modifier
@@ -2363,57 +2344,93 @@ private fun HomePultDemo(modifier: Modifier = Modifier) {
             }
         }
 
-        // Лист «куда добавить запись»
-        if (sheetIn > 0f) {
+        // Нажатие на плитку раздела и переход в него
+        if (sectionIn > 0f) {
             Column(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .alpha(sheetIn)
-                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                    .background(cs.surfaceContainerLow)
-                    .padding(horizontal = (w * 0.05f).dp, vertical = (h * 0.014f).dp),
-                verticalArrangement = Arrangement.spacedBy((h * 0.006f).dp),
+                    .fillMaxSize()
+                    .alpha(sectionIn)
+                    .background(cs.background)
+                    .padding(horizontal = (w * 0.05f).dp, vertical = (h * 0.05f).dp),
+                verticalArrangement = Arrangement.spacedBy((h * 0.012f).dp),
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = null,
+                        tint = cs.onSurface,
+                        modifier = Modifier.size((w * 0.06f).dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "ОТГРУЗКА НА ЭКСПОРТ",
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                    )
+                }
                 Text(
-                    text = "КУДА ДОБАВИТЬ ЗАПИСЬ",
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
-                    maxLines = 1,
+                    text = "марка, цвет, место, тара, транспорт и тонны",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 6.5.sp),
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
                 )
-                listOf(
-                    "ОТГРУЗКА ЭКСПОРТ" to R.drawable.ic_export,
-                    "ОТГРУЗКА ПО РБ" to R.drawable.ic_local_rb,
-                    "ФАСОВКА НА ПЛОЩАДКИ" to R.drawable.ic_packing,
-                    "ТАРА" to R.drawable.ic_tare,
-                ).forEachIndexed { index, (label, icon) ->
+                repeat(3) { index ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .alpha(easeOut(t, 0.78f + index * 0.03f, 0.86f + index * 0.03f))
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(cs.surface)
-                            .padding(horizontal = (w * 0.03f).dp, vertical = (h * 0.008f).dp),
+                            .alpha(easeOut(t, 0.76f + index * 0.035f, 0.84f + index * 0.035f))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(cs.surfaceContainerLow)
+                            .padding(horizontal = (w * 0.035f).dp, vertical = (h * 0.012f).dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        androidx.compose.material3.Icon(
-                            painter = painterResource(icon),
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size((w * 0.045f).dp),
+                        Box(
+                            modifier = Modifier
+                                .width((w * 0.09f).dp)
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(cs.onSurface.copy(alpha = 0.35f)),
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onSurface,
-                            maxLines = 1,
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .width((w * (0.34f - index * 0.05f)).dp)
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(cs.onSurface.copy(alpha = 0.18f)),
                         )
                     }
                 }
+                Spacer(modifier = Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height((h * 0.055f).dp)
+                        .clip(CircleShape)
+                        .background(cs.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "ДОБАВИТЬ",
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onPrimary,
+                        maxLines = 1,
+                    )
+                }
             }
+        }
+
+        // Пульсирующее нажатие по первой плитке перед открытием раздела
+        if (tileTap > 0f && sectionIn == 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(tileTap * 0.10f)
+                    .background(cs.primary),
+            ) {}
         }
     }
 }

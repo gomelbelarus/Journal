@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,8 +19,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,10 +27,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,7 +49,6 @@ import kotlinx.coroutines.delay
 import my.journal.R
 import my.journal.data.RecordsStore
 import my.journal.model.AppScreen
-import my.journal.model.MainSections
 import my.journal.model.Numbers
 import my.journal.model.PotashFill
 import my.journal.model.ShiftInfo
@@ -103,7 +96,6 @@ fun HomeScreen(
 
     val records = store.records
     val snapshot = remember(records) { homeSnapshot(records) }
-    var showAddSheet by remember { mutableStateOf(false) }
     var showFill by remember { mutableStateOf(false) }
 
     var updateState by remember { mutableStateOf<UpdateState>(UpdateController.state.value) }
@@ -131,7 +123,6 @@ fun HomeScreen(
                             onShare = onShare,
                             onNavigate = onNavigate,
                             onOpenFill = { showFill = true },
-                            onAdd = { showAddSheet = true },
                         )
                     } else {
                         PhoneLayout(
@@ -141,7 +132,6 @@ fun HomeScreen(
                             onShare = onShare,
                             onNavigate = onNavigate,
                             onOpenFill = { showFill = true },
-                            onAdd = { showAddSheet = true },
                         )
                     }
                 }
@@ -157,17 +147,6 @@ fun HomeScreen(
             percentLabel = PotashFill.percentLabel(snapshot.fillTonnes),
             tonnesLabel = PotashFill.tonnesLabel(snapshot.fillTonnes),
             onDismiss = { showFill = false },
-        )
-    }
-
-    if (showAddSheet) {
-        AddRecordSheet(
-            onDismiss = { showAddSheet = false },
-            onPick = { screen ->
-                haptics.tap()
-                showAddSheet = false
-                onNavigate(screen)
-            },
         )
     }
 
@@ -268,7 +247,6 @@ private fun PhoneLayout(
     onShare: () -> Unit,
     onNavigate: (AppScreen) -> Unit,
     onOpenFill: () -> Unit,
-    onAdd: () -> Unit,
 ) {
     val s = LocalUiScale.current
     val haptics = rememberHaptics()
@@ -323,7 +301,13 @@ private fun PhoneLayout(
                         }
                     }
                 }
-                PrimaryAction(text = "+ НОВАЯ ЗАПИСЬ", onClick = { haptics.confirm(); onAdd() })
+                SecondaryAction(
+                    text = "ЗАКРЫТЬ СМЕНУ",
+                    onClick = {
+                        haptics.tap()
+                        onNavigate(AppScreen.ShiftClose)
+                    },
+                )
             } else {
                 Column(
                     modifier = Modifier
@@ -360,7 +344,13 @@ private fun PhoneLayout(
                             if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                         }
                     }
-                    PrimaryAction(text = "+ НОВАЯ ЗАПИСЬ", onClick = { haptics.confirm(); onAdd() })
+                    SecondaryAction(
+                        text = "ЗАКРЫТЬ СМЕНУ",
+                        onClick = {
+                            haptics.tap()
+                            onNavigate(AppScreen.ShiftClose)
+                        },
+                    )
                     Spacer(modifier = Modifier.height(s.dp(2f)))
                 }
             }
@@ -378,7 +368,6 @@ private fun WideLayout(
     onShare: () -> Unit,
     onNavigate: (AppScreen) -> Unit,
     onOpenFill: () -> Unit,
-    onAdd: () -> Unit,
 ) {
     val s = LocalUiScale.current
     val haptics = rememberHaptics()
@@ -435,23 +424,13 @@ private fun WideLayout(
                     repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    PrimaryAction(text = "+ НОВАЯ ЗАПИСЬ", onClick = { haptics.confirm(); onAdd() })
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    SecondaryAction(
-                        text = "ЗАКРЫТЬ СМЕНУ",
-                        onClick = {
-                            haptics.tap()
-                            onNavigate(AppScreen.ShiftClose)
-                        },
-                    )
-                }
-            }
+            SecondaryAction(
+                text = "ЗАКРЫТЬ СМЕНУ",
+                onClick = {
+                    haptics.tap()
+                    onNavigate(AppScreen.ShiftClose)
+                },
+            )
         }
         }
         }
@@ -717,37 +696,6 @@ private fun HomeTileCard(
 }
 
 @Composable
-private fun PrimaryAction(text: String, onClick: () -> Unit) {
-    val s = LocalUiScale.current
-    Surface(
-        shape = RoundedCornerShape(s.dp(16f)),
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(s.dp(16f)))
-            .clickable(onClick = onClick),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = s.dp(48f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            AutoScaledText(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary,
-                maxLines = 1,
-                minFontSize = 9.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = s.dp(10f)),
-            )
-        }
-    }
-}
-
-@Composable
 private fun SecondaryAction(text: String, onClick: () -> Unit) {
     val s = LocalUiScale.current
     Surface(
@@ -857,86 +805,6 @@ private fun HomeBottomBar(onNavigate: (AppScreen) -> Unit) {
 
 /** Нижний лист «+ НОВАЯ ЗАПИСЬ»: выбор раздела одним тапом. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AddRecordSheet(
-    onDismiss: () -> Unit,
-    onPick: (AppScreen) -> Unit,
-) {
-    val s = LocalUiScale.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = s.dp(16f))
-                .padding(bottom = s.dp(20f)),
-            verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
-        ) {
-            AutoScaledText(
-                text = "КУДА ДОБАВИТЬ ЗАПИСЬ",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = s.dp(420f)),
-                contentPadding = PaddingValues(bottom = s.dp(8f)),
-                verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
-            ) {
-                items(MainSections.filter { it.screen != AppScreen.Archive }) { meta ->
-                    Surface(
-                        shape = RoundedCornerShape(s.dp(14f)),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(s.dp(14f)))
-                            .clickable { onPick(meta.screen) },
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = s.dp(12f), vertical = s.dp(10f)),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painter = painterResource(meta.iconRes),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(s.dp(20f)),
-                            )
-                            Spacer(modifier = Modifier.width(s.dp(10f)))
-                            AutoScaledText(
-                                text = stringResource(meta.titleRes).uppercase(),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                minFontSize = 8.sp,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "›",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 /* ————————————————— плитки ————————————————— */
 
 private fun buildTiles(snapshot: HomeSnapshot): List<HomeTile> = listOf(

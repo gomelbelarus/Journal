@@ -38,7 +38,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import my.journal.model.sectionMetaFor
 import my.journal.report.ShiftReportGenerator
-import my.journal.ui.components.FillOverlayHost
 import my.journal.ui.components.HighlightOverlay
 import my.journal.ui.components.UpdateSheetHost
 import my.journal.ui.components.rememberHaptics
@@ -245,8 +244,6 @@ class MainActivity : ComponentActivity() {
                 // Модальное окно обновления (как в A-Browser / Kucha / GomelBus)
                 UpdateSheetHost()
 
-                // Окно 3D-рендера склада: рисуется в корне, поэтому кнопка «Поделиться» всегда в кадре
-                FillOverlayHost()
             }
             }
         }

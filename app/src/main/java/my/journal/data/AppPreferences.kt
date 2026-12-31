@@ -34,6 +34,10 @@ class AppPreferences(context: Context) {
             .apply()
     }
 
+    /**
+     * Highlight (окна функций с кнопкой «ДАЛЕЕ») показывается только при первой установке.
+     * Ключ намеренно не меняется между версиями: иначе после обновления окна появились бы снова.
+     */
     fun hasSeenHighlight(): Boolean = prefs.getBoolean(KEY_HIGHLIGHT_V1_1_SHOWN, false)
 
     fun markHighlightSeen() {

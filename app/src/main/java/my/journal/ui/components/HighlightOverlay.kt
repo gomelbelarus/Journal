@@ -45,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,14 +82,19 @@ import kotlin.math.sin
 private val SmoothOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /** Количество страниц Highlight при первом запуске. */
-private const val HIGHLIGHT_PAGES = 4
+private const val HIGHLIGHT_PAGES = 6
 
 /**
- * Четырёхстраничный динамический Highlight при первом запуске (без текстовых описаний):
- *  - Страница 1: живая анимация создания записи «ОТГРУЗКА НА ЭКСПОРТ»
- *  - Страница 2: живая анимация круглой кнопки «поделиться» с блеском (PNG + меню отправки)
- *  - Страница 3: живая анимация прикрепления фото документа к записи и просмотра из карточки
- *  - Страница 4: живая анимация раздела «АНАЛИТИКА» (карточки статистики за месяц/год)
+ * Динамический Highlight при первом запуске (без текстовых описаний, только живые сцены):
+ *  - Страница 1: новый главный экран «Пульт смены» — карточка смены, плитки, нижнее меню
+ *  - Страница 2: создание записи «ОТГРУЗКА ЭКСПОРТ»
+ *  - Страница 3: 3D-рендер заполняемости склада хлористого калия
+ *  - Страница 4: круглая кнопка «поделиться» с блеском (PNG + меню отправки)
+ *  - Страница 5: прикрепление фото документа и просмотр из карточки
+ *  - Страница 6: раздел «АНАЛИТИКА» (карточки статистики за месяц/год)
+ *
+ * Показывается только при первой установке: факт просмотра хранится в preferences
+ * (ключ не переименовываем, иначе окно появится снова после обновления).
  */
 @Composable
 fun HighlightOverlay(
@@ -306,9 +312,11 @@ private fun HighlightStage(
                 label = "highlight_page",
             ) { target ->
                 when (target) {
-                    0 -> ExportCreationDemo(modifier = Modifier.fillMaxSize())
-                    1 -> ShareReportDemo(modifier = Modifier.fillMaxSize())
-                    2 -> DocumentDemo(modifier = Modifier.fillMaxSize())
+                    0 -> HomePultDemo(modifier = Modifier.fillMaxSize())
+                    1 -> ExportCreationDemo(modifier = Modifier.fillMaxSize())
+                    2 -> FillRenderDemo(modifier = Modifier.fillMaxSize())
+                    3 -> ShareReportDemo(modifier = Modifier.fillMaxSize())
+                    4 -> DocumentDemo(modifier = Modifier.fillMaxSize())
                     else -> AnalyticsDemo(modifier = Modifier.fillMaxSize())
                 }
             }
@@ -2100,6 +2108,484 @@ private fun AnalyticsMiniCard(
                         .background(accent.copy(alpha = 0.55f)),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Страница 1 Highlight — новый главный экран «Пульт смены».
+ *
+ * Показывает то, что человек увидит сразу после установки: карточку смены с тонной
+ * и заполняемостью чаши, шесть плиток разделов и нижнее меню, затем нажатие
+ * «+ НОВАЯ ЗАПИСЬ» и лист выбора раздела.
+ */
+@Composable
+private fun HomePultDemo(modifier: Modifier = Modifier) {
+    val infinite = rememberInfiniteTransition(label = "home_demo")
+    val t by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "home_t",
+    )
+    val cs = MaterialTheme.colorScheme
+    val fadeCycle = (1f - easeOut(t, 0.96f, 1f)) * easeOut(t, 0f, 0.04f)
+    val heroIn = easeOut(t, 0.04f, 0.14f)
+    val tonnesShown = 1677.37f * easeOut(t, 0.06f, 0.24f)
+    val bowlShown = 0.54f * easeOut(t, 0.10f, 0.30f)
+    val sheetIn = easeOut(t, 0.74f, 0.86f)
+    val addTap = pulseDip(t, 0.70f, 0.03f)
+
+    val tiles = listOf(
+        Triple("ОТГРУЗКА ЭКСПОРТ", R.drawable.ic_export, "3 записи · 412,5 т"),
+        Triple("ОТГРУЗКА ПО РБ", R.drawable.ic_local_rb, "2 записи · 96,8 т"),
+        Triple("ФАСОВКА НА ПЛОЩАДКИ", R.drawable.ic_packing, "1 запись · 41,2 т"),
+        Triple("ТАРА", R.drawable.ic_tare, "остаток 1 240 шт"),
+        Triple("СКЛАД КАЛИЯ", R.drawable.ic_warehouse, "54% · 1 677,37 т"),
+        Triple("ПРОЧИЕ ПЕРЕМЕЩЕНИЯ", R.drawable.ic_transfer, "нет записей"),
+    )
+
+    BoxWithConstraints(
+        modifier = modifier
+            .alpha(fadeCycle)
+            .background(cs.background),
+    ) {
+        val w = maxWidth.value
+        val h = maxHeight.value
+        val pad = (w * 0.05f).dp
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = pad, vertical = (h * 0.045f).dp),
+            verticalArrangement = Arrangement.spacedBy((h * 0.012f).dp),
+        ) {
+            // Шапка
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AutoScaledText(
+                    text = "ЖУРНАЛ",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onBackground,
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size((w * 0.09f).dp)
+                        .clip(CircleShape)
+                        .border(1.dp, cs.primary.copy(alpha = 0.5f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Icon(
+                        painter = painterResource(R.drawable.ic_share),
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size((w * 0.05f).dp),
+                    )
+                }
+            }
+
+            // Карточка смены
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(heroIn)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(cs.primaryContainer)
+                    .padding(horizontal = (w * 0.04f).dp, vertical = (h * 0.014f).dp),
+                verticalArrangement = Arrangement.spacedBy((h * 0.005f).dp),
+            ) {
+                Text(
+                    text = "СМЕНА «В» · НОЧЬ",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onPrimaryContainer,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "${(tonnesShown * 100).toInt() / 100f}".replace('.', ',') + " т",
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onPrimaryContainer,
+                    maxLines = 1,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(cs.onPrimaryContainer.copy(alpha = 0.18f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(bowlShown.coerceIn(0f, 1f))
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFC19A8B)),
+                    )
+                }
+                Text(
+                    text = "чаша ${(bowlShown * 100).toInt()}% · 3D →",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
+                    color = cs.onPrimaryContainer,
+                    maxLines = 1,
+                )
+            }
+
+            // Плитки 2 в ряд: появляются по очереди
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy((h * 0.010f).dp, Alignment.CenterVertically),
+            ) {
+                (0 until 3).forEach { rowIndex ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy((w * 0.03f).dp),
+                    ) {
+                        (0 until 2).forEach { colIndex ->
+                            val index = rowIndex * 2 + colIndex
+                            val appear = easeOut(t, 0.16f + index * 0.055f, 0.26f + index * 0.055f)
+                            val (title, iconRes, subtitle) = tiles[index]
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .alpha(appear)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(cs.surfaceContainerLow)
+                                    .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = (w * 0.02f).dp, vertical = (h * 0.008f).dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size((w * 0.11f).dp)
+                                        .clip(CircleShape)
+                                        .background(cs.primary.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        painter = painterResource(iconRes),
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size((w * 0.06f).dp),
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 6.5.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 6.sp),
+                                    color = cs.primary,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Кнопка новой записи
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height((h * 0.055f).dp)
+                    .scale(1f + addTap * 0.03f)
+                    .clip(CircleShape)
+                    .background(cs.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "+ НОВАЯ ЗАПИСЬ",
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onPrimary,
+                    maxLines = 1,
+                )
+            }
+
+            // Нижнее меню
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(cs.surface)
+                    .padding(vertical = 3.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf(
+                    "ГЛАВНАЯ" to R.drawable.ic_tile_journal,
+                    "АРХИВ" to R.drawable.ic_archive,
+                    "АНАЛИТИКА" to R.drawable.ic_analytics,
+                    "НАСТРОЙКИ" to R.drawable.ic_settings,
+                ).forEachIndexed { index, (label, icon) ->
+                    val active = index == 0
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .width((w * 0.12f).dp)
+                                .height((h * 0.026f).dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) cs.primaryContainer else Color.Transparent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            androidx.compose.material3.Icon(
+                                painter = painterResource(icon),
+                                contentDescription = null,
+                                tint = if (active) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.size((w * 0.05f).dp),
+                            )
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 5.5.sp),
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            color = if (active) cs.primary else cs.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Лист «куда добавить запись»
+        if (sheetIn > 0f) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .alpha(sheetIn)
+                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .background(cs.surfaceContainerLow)
+                    .padding(horizontal = (w * 0.05f).dp, vertical = (h * 0.014f).dp),
+                verticalArrangement = Arrangement.spacedBy((h * 0.006f).dp),
+            ) {
+                Text(
+                    text = "КУДА ДОБАВИТЬ ЗАПИСЬ",
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                )
+                listOf(
+                    "ОТГРУЗКА ЭКСПОРТ" to R.drawable.ic_export,
+                    "ОТГРУЗКА ПО РБ" to R.drawable.ic_local_rb,
+                    "ФАСОВКА НА ПЛОЩАДКИ" to R.drawable.ic_packing,
+                    "ТАРА" to R.drawable.ic_tare,
+                ).forEachIndexed { index, (label, icon) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(easeOut(t, 0.78f + index * 0.03f, 0.86f + index * 0.03f))
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(cs.surface)
+                            .padding(horizontal = (w * 0.03f).dp, vertical = (h * 0.008f).dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            painter = painterResource(icon),
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size((w * 0.045f).dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Страница 3 Highlight — 3D-рендер заполняемости склада хлористого калия.
+ *
+ * Показывает то же, что открывается по тапу на карточку чаши: чаша заполняется,
+ * процент набирается, подпись печатается по буквам.
+ */
+@Composable
+private fun FillRenderDemo(modifier: Modifier = Modifier) {
+    val infinite = rememberInfiniteTransition(label = "fill_demo")
+    val t by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "fill_t",
+    )
+    val cs = MaterialTheme.colorScheme
+    val fadeCycle = (1f - easeOut(t, 0.96f, 1f)) * easeOut(t, 0f, 0.04f)
+    val level = 0.54f * easeOut(t, 0.10f, 0.55f)
+    val typed = easeOut(t, 0.58f, 0.78f)
+    val caption = "заполнение большой чаши на конец смены"
+    val captionShown = caption.substring(0, (caption.length * typed).toInt().coerceIn(0, caption.length))
+    val ice = Color(0xFFD8E6F3)
+    val iceSide = Color(0xFFB9D0E4)
+    val ink = Color(0xFF8FE6F5)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .alpha(fadeCycle)
+            .background(Color.Black),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.5f
+            val cy = h * 0.46f
+            val s = minOf(w * 0.62f, h * 0.66f)
+
+            fun point(x: Float, y: Float, z: Float): Offset {
+                return Offset(cx + (x - y) * 0.866f * s, cy + (x + y) * 0.5f * s - z * s * 0.62f)
+            }
+
+            val foot = listOf(
+                0.0f to 0.0f,
+                1.0f to 0.0f,
+                1.0f to 0.62f,
+                0.42f to 0.62f,
+                0.42f to 0.36f,
+                0.0f to 0.36f,
+            )
+
+            // пол
+            val floor = Path().apply {
+                val p = point(foot[0].first, foot[0].second, 0f)
+                moveTo(p.x, p.y)
+                foot.drop(1).forEach { (x, y) ->
+                    val q = point(x, y, 0f)
+                    lineTo(q.x, q.y)
+                }
+                close()
+            }
+            drawPath(floor, Color(0xFF08141A))
+            drawPath(floor, ink.copy(alpha = 0.4f), style = Stroke(width = 1.2f))
+
+            // продукт
+            listOf(1 to 2, 2 to 3, 0 to 1).forEach { (a, b) ->
+                val (x1, y1) = foot[a]
+                val (x2, y2) = foot[b]
+                val quad = Path().apply {
+                    val p1 = point(x1, y1, 0f)
+                    val p2 = point(x2, y2, 0f)
+                    val p3 = point(x2, y2, level)
+                    val p4 = point(x1, y1, level)
+                    moveTo(p1.x, p1.y)
+                    lineTo(p2.x, p2.y)
+                    lineTo(p3.x, p3.y)
+                    lineTo(p4.x, p4.y)
+                    close()
+                }
+                drawPath(quad, iceSide)
+            }
+            if (level > 0.01f) {
+                val top = Path().apply {
+                    val p = point(foot[0].first, foot[0].second, level)
+                    moveTo(p.x, p.y)
+                    foot.drop(1).forEach { (x, y) ->
+                        val q = point(x, y, level)
+                        lineTo(q.x, q.y)
+                    }
+                    close()
+                }
+                drawPath(top, ice)
+                drawPath(top, ink.copy(alpha = 0.7f), style = Stroke(width = 1.4f))
+            }
+
+            // внешние стены
+            listOf(3 to 4, 4 to 5, 5 to 0).forEach { (a, b) ->
+                val (x1, y1) = foot[a]
+                val (x2, y2) = foot[b]
+                val wall = Path().apply {
+                    val p1 = point(x1, y1, 0f)
+                    val p2 = point(x2, y2, 0f)
+                    val p3 = point(x2, y2, 1f)
+                    val p4 = point(x1, y1, 1f)
+                    moveTo(p1.x, p1.y)
+                    lineTo(p2.x, p2.y)
+                    lineTo(p3.x, p3.y)
+                    lineTo(p4.x, p4.y)
+                    close()
+                }
+                drawPath(wall, Color(0xFF0E2A33).copy(alpha = 0.9f))
+                drawLine(ink, point(x1, y1, 1f), point(x2, y2, 1f), strokeWidth = 2.2f)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(top = (maxHeight.value * 0.06f).dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "СКЛАД ХЛОРИСТОГО КАЛИЯ",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+            Text(
+                text = "Смена «В» · 31.12.2026",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
+                color = Color(0xFF4FB6D6),
+                maxLines = 1,
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(bottom = (maxHeight.value * 0.06f).dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "${(level * 100).toInt()}%",
+                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp),
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+            )
+            Text(
+                text = captionShown,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+            Text(
+                text = "(1 677,37 т)",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
+                color = ice,
+                maxLines = 1,
+            )
         }
     }
 }

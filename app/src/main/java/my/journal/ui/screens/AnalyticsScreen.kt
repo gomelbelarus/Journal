@@ -54,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -848,7 +849,8 @@ private fun AnalyticsCardView(
 ) {
     val s = LocalUiScale.current
     val cs = MaterialTheme.colorScheme
-    var expanded by remember(card.key) { mutableStateOf(true) }
+    // по умолчанию карточки закрыты: раскрываются нажатием и тогда показывают кликабельные строки
+    var expanded by rememberSaveable(card.key) { mutableStateOf(false) }
     val chevron by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = tween(240, easing = FastOutSlowInEasing),

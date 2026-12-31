@@ -452,8 +452,9 @@ private fun ShiftHero(
 ) {
     val s = LocalUiScale.current
     val haptics = rememberHaptics()
-    val heroBg = MaterialTheme.colorScheme.inverseSurface
-    val heroText = MaterialTheme.colorScheme.inverseOnSurface
+    // Цвета Material 3: карточка смены — primaryContainer, без «чёрного» блока
+    val heroBg = MaterialTheme.colorScheme.primaryContainer
+    val heroText = MaterialTheme.colorScheme.onPrimaryContainer
     val fillPercent = PotashFill.cappedPercent(snapshot.fillTonnes)
     val hasFill = snapshot.fillTonnes > 0.0
 
@@ -490,7 +491,7 @@ private fun ShiftHero(
                         text = Numbers.tonnes(snapshot.totalTonnes),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
                         text = "отгружено · записей: ${snapshot.records}",

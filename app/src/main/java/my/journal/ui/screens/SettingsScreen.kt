@@ -709,7 +709,7 @@ private fun SettingsStateStrip(store: RecordsStore) {
 
     Surface(
         shape = RoundedCornerShape(s.dp(18f)),
-        color = MaterialTheme.colorScheme.inverseSurface,
+        color = MaterialTheme.colorScheme.primaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -720,18 +720,18 @@ private fun SettingsStateStrip(store: RecordsStore) {
                 text = "ВЕРСИЯ ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.inverseOnSurface,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
             )
             Text(
                 text = BackupSchedule.statusText(context),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.72f),
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
             )
             Text(
                 text = "архив: ${store.archive.size} смен · журнал: ${store.records.size} записей",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.72f),
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
             )
             Box(
                 modifier = Modifier
@@ -739,14 +739,14 @@ private fun SettingsStateStrip(store: RecordsStore) {
                     .padding(top = s.dp(4f))
                     .height(s.dp(5f))
                     .clip(RoundedCornerShape(s.dp(3f)))
-                    .background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.18f)),
+                    .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progress.coerceAtLeast(0.02f))
                         .fillMaxSize()
                         .clip(RoundedCornerShape(s.dp(3f)))
-                        .background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.65f)),
+                        .background(MaterialTheme.colorScheme.primary),
                 )
             }
             Text(
@@ -756,7 +756,7 @@ private fun SettingsStateStrip(store: RecordsStore) {
                     "до напоминания $left дн."
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.72f),
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
             )
         }
     }

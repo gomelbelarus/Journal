@@ -605,12 +605,21 @@ fun ArchiveScreen(
                                                 modifier = Modifier.padding(horizontal = s.dp(10f), vertical = s.dp(2f)),
                                             )
                                         } else if (sectionLines.isNotEmpty()) {
-                                            // Склад хлористого калия: по строке на каждое наименование
+                                            // Склад хлористого калия: по строке на каждое наименование.
+                                            // Тап по блоку открывает мини-диалог с заполняемостью и 3D-рендером.
+                                            val potashEntry = remember(sectionLines, sectionRecords) {
+                                                buildPotashArchiveEntry(sectionRecords, sectionLines)
+                                            }
                                             Surface(
                                                 shape = RoundedCornerShape(s.dp(10f)),
                                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(s.dp(10f)))
+                                                    .clickable(enabled = potashEntry != null) {
+                                                        haptics.tap()
+                                                        potashMini = potashEntry
+                                                    }
                                                     .border(
                                                         width = 1.dp,
                                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
@@ -629,6 +638,37 @@ fun ArchiveScreen(
                                                             style = MaterialTheme.typography.labelSmall,
                                                             color = MaterialTheme.colorScheme.onSurface,
                                                         )
+                                                    }
+                                                    // Понятная точка входа в 3D-рендер прямо из архива
+                                                    if (potashEntry != null) {
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .padding(top = 2.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                        ) {
+                                                            Icon(
+                                                                painter = painterResource(R.drawable.ic_warehouse),
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(s.dp(13f)),
+                                                            )
+                                                            Spacer(modifier = Modifier.width(s.dp(5f)))
+                                                            AutoScaledText(
+                                                                text = "ЗАПОЛНЯЕМОСТЬ ${potashEntry.percentLabel} · 3D-РЕНДЕР",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.primary,
+                                                                maxLines = 1,
+                                                                minFontSize = 6.5.sp,
+                                                                modifier = Modifier.weight(1f),
+                                                            )
+                                                            Text(
+                                                                text = "›",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.primary,
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1261,4 +1301,41 @@ private fun PotashArchiveMiniDialog(
             }
         }
     }
+}
+
+/**
+ * Данные для мини-диалога склада калия в архиве.
+ *
+ * Считаем процент по записям раздела, если они сохранены в снимке смены;
+ * если снимок содержит только готовые строки — берём конечный остаток из текста.
+ */
+private fun buildPotashArchiveEntry(
+    records: List<JournalRecord>,
+    lines: List<String>,
+): PotashArchiveEntry? {
+    val fromRecords = records.filter { it.sectionKey == "potash_warehouse" }
+    val closing = if (fromRecords.isNotEmpty()) {
+        computePotashSummary(fromRecords).total.closing
+    } else {
+        linesClosing(lines)
+    }
+    if (closing <= 0.0) return null
+    return PotashArchiveEntry(
+        recordId = -1L,
+        percentLabel = PotashFill.percentLabel(closing),
+        tonnesLabel = PotashFill.tonnesLabel(closing),
+    )
+}
+
+/** Достаёт «конечный остаток: 2 270,4 т» из готовой строки отчёта. */
+private fun linesClosing(lines: List<String>): Double {
+    val regex = Regex("конечный остаток:\\s*([0-9\\s\\u00a0]+(?:[.,][0-9]+)?)")
+    val total = lines.mapNotNull { line ->
+        regex.find(line.lowercase())?.groupValues?.get(1)
+            ?.replace("\\u00a0", "")
+            ?.replace(" ", "")
+            ?.replace(',', '.')
+            ?.toDoubleOrNull()
+    }.sum()
+    return total
 }

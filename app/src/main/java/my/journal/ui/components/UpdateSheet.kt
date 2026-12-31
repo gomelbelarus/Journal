@@ -237,10 +237,14 @@ private fun UpdateSheet(
     ) {
         // Окно обновления одного размера во всех состояниях: смена заголовка, чейнджлога,
         // загрузки и кнопок не меняет ни высоту, ни положение шторки
+        // «ОБНОВЛЕНИЕ ЗАГРУЖЕНО» — короткое состояние: окно подстраивается под содержимое
+        // и не оставляет пустоту. Во время загрузки высота по-прежнему постоянная,
+        // чтобы прогресс и кнопки не дёргались.
+        val compactSheet = state is UpdateState.Ready
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(sheetContentHeight(config))
+                .then(if (compactSheet) Modifier else Modifier.height(sheetContentHeight(config)))
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 24.dp),
         ) {
@@ -386,12 +390,12 @@ private fun UpdateSheet(
                 }
 
                 is UpdateState.Ready -> Column(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {

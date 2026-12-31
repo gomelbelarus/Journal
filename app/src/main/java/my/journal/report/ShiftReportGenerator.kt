@@ -28,6 +28,7 @@ import my.journal.model.ExportDirection
 import my.journal.model.ExportDisplay
 import my.journal.model.ExportDirections
 import my.journal.model.PotashDisplay
+import my.journal.model.PotashFill
 import my.journal.model.PotashOptions
 import my.journal.model.RecordDisplay
 import my.journal.model.TareFields
@@ -92,6 +93,20 @@ object ShiftReportGenerator {
      * у которого есть значения. Остатки считаются отдельно по наименованию:
      * первичный остаток + приход − расход = конечный остаток; после прихода в скобках — транспорт и штуки.
      */
+    /** Заполняемость чаши склада на конец смены: «73 %» (или null, если записей нет). */
+    internal fun potashFillPercent(records: List<JournalRecord>): String? {
+        if (records.isEmpty()) return null
+        val mixFields = records.lastOrNull { it.title.trim().startsWith("ЗАМЕС ") }
+            ?.let { parsePotashCalcCard(it) }
+        val mixWhite = mixFields?.whiteMixRaw?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+        val summary = computePotashSummary(
+            records = records,
+            whiteMix = if (mixWhite > 0.0) mixWhite else 0.0,
+            ratio = if (mixWhite > 0.0) mixFields?.ratio else null,
+        )
+        return PotashFill.percentLabel(summary.total.closing)
+    }
+
     internal fun potashNameLines(records: List<JournalRecord>): List<String> {
         if (records.isEmpty()) return emptyList()
 
@@ -150,6 +165,7 @@ object ShiftReportGenerator {
         val title: String,
         val records: List<JournalRecord>,
         val lines: List<String> = emptyList(),
+        val percent: String? = null,
     )
 
     /** Оформление шапки раздела: цвет фона, цвет текста/иконки и иконка как в приложении. */
@@ -464,6 +480,12 @@ object ShiftReportGenerator {
             textSize = 23f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
+        // Заполняемость чаши склада калия — крупно и жирным справа в карточке
+        val potashPercentPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 30f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
         // Подпись страны под флагом в блоке направления
         val dirCaptionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
@@ -541,9 +563,11 @@ object ShiftReportGenerator {
             neededHeight += 54f
             if (block.lines.isNotEmpty()) {
                 var boxH = innerPadY * 2f
+                val pctSpace = block.percent?.let { potashPercentPaint.measureText(it) + 20f } ?: 0f
+                val linesW = (textW - pctSpace).toInt().coerceAtLeast(200)
                 block.lines.forEachIndexed { index, line ->
                     if (index > 0) boxH += 6f
-                    boxH += makeFittedLayout(boldClosingBalance(line), potashNotePaint, textW).height
+                    boxH += makeFittedLayout(boldClosingBalance(line), potashNotePaint, linesW).height
                 }
                 neededHeight += boxH + 12f
             } else if (list.isEmpty()) {
@@ -671,9 +695,11 @@ object ShiftReportGenerator {
 
             if (block.lines.isNotEmpty()) {
                 var boxH = innerPadY * 2f
+                val pctSpace = block.percent?.let { potashPercentPaint.measureText(it) + 20f } ?: 0f
+                val linesW = (textW - pctSpace).toInt().coerceAtLeast(200)
                 val layouts = block.lines.mapIndexed { index, line ->
                     if (index > 0) boxH += 6f
-                    val layout = makeFittedLayout(boldClosingBalance(line), potashNotePaint, textW)
+                    val layout = makeFittedLayout(boldClosingBalance(line), potashNotePaint, linesW)
                     boxH += layout.height
                     layout
                 }
@@ -692,6 +718,12 @@ object ShiftReportGenerator {
                     canvas.translate(0f, layout.height.toFloat())
                 }
                 canvas.restore()
+                // Заполняемость чаши — справа, жирным, по центру карточки
+                block.percent?.let { pct ->
+                    val w = potashPercentPaint.measureText(pct)
+                    val baseline = y + boxH / 2f + potashPercentPaint.textSize * 0.36f
+                    canvas.drawText(pct, A4_WIDTH - MARGIN_X - innerPadX - w, baseline, potashPercentPaint)
+                }
                 y += boxH + 12f
             } else if (list.isEmpty()) {
                 canvas.drawText("— записей нет —", MARGIN_X + 18f, y + 26f, emptyPaint)

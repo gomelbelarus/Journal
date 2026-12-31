@@ -106,6 +106,8 @@ import my.journal.ui.components.PotashCalcFields
 import my.journal.ui.components.PotashCalculatorDialog
 import my.journal.ui.components.PotashRecordDialog
 import my.journal.ui.components.TareRecordDialog
+import my.journal.model.PotashFill
+import my.journal.ui.components.computePotashSummary
 import my.journal.ui.components.isPotashCalcCard
 import my.journal.ui.components.parsePackingRecord
 import my.journal.ui.components.parsePotashCalcCard
@@ -157,6 +159,14 @@ fun SectionRecordsScreen(
     }
 
     val items = store.recordsFor(meta.key)
+    // Заполняемость склада хлористого калия для карточки расчёта
+    val potashPercentLabel = remember(items) {
+        if (meta.screen == AppScreen.PotashWarehouse) {
+            PotashFill.percentLabel(computePotashSummary(items).total.closing)
+        } else {
+            null
+        }
+    }
     // Записи без единиц транспорта (продукт в том же транспорте) показываем ниже карточек с вагонами
     val shownItems = remember(items) { ExportDisplay.sortForDisplay(meta.key, items) }
 
@@ -423,6 +433,12 @@ fun SectionRecordsScreen(
                 if (items.isEmpty()) {
                     EmptyRecordsState(
                         iconRes = meta.iconRes,
+                        description = if (meta.screen == AppScreen.PotashWarehouse) {
+                            "Для полного расчёта введите исходные данные, затем нажмите кнопку «РАССЧИТАТЬ».\n" +
+                                "После расчёта будет доступен просмотр 3D-рендера заполняемости склада."
+                        } else {
+                            null
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
@@ -438,6 +454,7 @@ fun SectionRecordsScreen(
                         items(shownItems, key = { it.id }) { record ->
                             SwipeableRecordCard(
                                 record = record,
+                                percentLabel = if (isPotashCalcCard(record)) potashPercentLabel else null,
                                 isPartOfTransport = ExportDisplay.isPartOfTransport(meta.key, record.title),
                                 shownTitle = ExportDisplay.displayTitle(meta.key, record.title),
                                 shownNote = PotashDisplay.displayNote(meta.key, record.title, record.note),
@@ -748,6 +765,7 @@ fun SectionRecordsScreen(
 private fun EmptyRecordsState(
     iconRes: Int,
     modifier: Modifier = Modifier,
+    description: String? = null,
 ) {
     Column(
         modifier = modifier.padding(horizontal = 24.dp),
@@ -777,7 +795,8 @@ private fun EmptyRecordsState(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Нажмите «ДОБАВИТЬ ЗАПИСЬ».\nНажмите на запись для редактирования или смахните влево/вправо для удаления.",
+            text = description
+                ?: "Нажмите «ДОБАВИТЬ ЗАПИСЬ».\nНажмите на запись для редактирования или смахните влево/вправо для удаления.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -795,6 +814,7 @@ private fun SwipeableRecordCard(
     shownTitle: String = record.title,
     shownNote: String = record.note,
     isPartOfTransport: Boolean = false,
+    percentLabel: String? = null,
 ) {
     val haptics = rememberHaptics()
     val s = LocalUiScale.current
@@ -872,7 +892,7 @@ private fun SwipeableRecordCard(
         },
     ) {
         val isCalcCard = isPotashCalcCard(record)
-        val cardHeight = if (isCalcCard) 98f else 74f
+        val cardHeight = if (isCalcCard) (if (percentLabel != null) 126f else 98f) else 74f
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -927,6 +947,20 @@ private fun SwipeableRecordCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(s.dp(if (isCalcCard) 6f else 3f), Alignment.CenterVertically),
             ) {
+                if (percentLabel != null) {
+                    // Заполняемость склада на конец смены — крупно по центру карточки расчёта
+                    Text(
+                        text = percentLabel,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 26.sp,
+                            lineHeight = 30.sp,
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
                 AutoScaledText(
                     text = shownTitle,
                     style = if (isCalcCard) {

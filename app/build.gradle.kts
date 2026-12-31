@@ -39,7 +39,7 @@ android {
         applicationId = "my.journal"
         minSdk = 31
         targetSdk = 35
-        versionCode = 4
+        versionCode = 5
         versionName = "1.4"
 
         resourceConfigurations += listOf("ru")
@@ -78,6 +78,10 @@ android {
                 storeType = "PKCS12"
             }
         }
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     buildTypes {
@@ -154,4 +158,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling-preview")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Юнит-тесты точной математики и адаптивности — гоняются в CI на каждом пуше
+    testImplementation("junit:junit:4.13.2")
 }

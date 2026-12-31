@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.min
 
 /**
  * Коэффициенты адаптивного масштабирования интерфейса и шрифтов.
@@ -37,30 +36,10 @@ val LocalUiScale = staticCompositionLocalOf { UiScale() }
 @Composable
 fun rememberUiScale(): UiScale {
     val cfg = LocalConfiguration.current
-    val w = cfg.screenWidthDp.coerceAtLeast(320)
-    val h = cfg.screenHeightDp.coerceAtLeast(320)
-    return remember(w, h) {
-        val minDim = min(w, h)
-        val isTablet = minDim >= 600
-        val isCompactHeight = h < 520
-
-        val layout = when {
-            isTablet -> (minDim / 680f).coerceIn(1.02f, 1.20f)
-            isCompactHeight -> (h / 420f).coerceIn(0.80f, 0.94f)
-            else -> {
-                val wf = (w / 412f).coerceIn(0.84f, 1.12f)
-                val hf = (h / 860f).coerceIn(0.82f, 1.10f)
-                (wf * 0.50f + hf * 0.50f).coerceIn(0.84f, 1.10f)
-            }
-        }
-        val font = layout.coerceIn(0.86f, 1.16f)
-        UiScale(
-            layout = layout,
-            font = font,
-            isCompactHeight = isCompactHeight,
-            isTablet = isTablet,
-        )
-    }
+    val w = cfg.screenWidthDp
+    val h = cfg.screenHeightDp
+    // Сама математика живёт в uiScaleFor() — она покрыта тестами на 5 конфигурациях экранов
+    return remember(w, h) { uiScaleFor(w, h) }
 }
 
 private fun TextUnit.scaled(factor: Float): TextUnit =

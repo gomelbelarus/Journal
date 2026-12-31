@@ -102,6 +102,7 @@ private const val REVEAL_STAGGER_ITEMS = 4
 fun AnalyticsScreen(
     store: RecordsStore,
     onBack: () -> Unit,
+    onOpenAudit: () -> Unit = {},
 ) {
     val s = LocalUiScale.current
     val haptics = rememberHaptics()
@@ -155,6 +156,16 @@ fun AnalyticsScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        haptics.tap()
+                        onOpenAudit()
+                    }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = "Проверка журнала",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Box {
                         IconButton(onClick = {
                             haptics.tap()

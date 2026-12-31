@@ -99,15 +99,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val onArchiveCurrentShift: (ShiftInfo) -> Unit = { info ->
-        val (count, replaced) = store.archiveCurrentShift(info)
-        val msg = when {
-            count <= 0 -> "Нет активных записей за текущую смену"
-            replaced -> "Запись в архиве обновлена (${info.shiftTitle}, записей: $count)"
-            else -> "${info.shiftTitle} сохранена в архив (записей: $count)"
-        }
-        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-    }
+    // Закрытие смены теперь идёт через мастер: проверка → PNG-отчёт → архив
+    val onArchiveCurrentShift: (ShiftInfo) -> Unit = { _ -> onNavigate(AppScreen.ShiftClose) }
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 

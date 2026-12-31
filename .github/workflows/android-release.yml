@@ -50,6 +50,12 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
 
+      - name: Unit tests (точная математика и адаптивность)
+        run: ./gradlew test --no-daemon
+
+      - name: Gate (размер APK и стиль кода)
+        run: python3 tools/ci_gate.py
+
       - name: Prepare release APK & notes from CHANGELOG.md
         id: meta
         run: |

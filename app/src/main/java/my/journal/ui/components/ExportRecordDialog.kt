@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,6 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import my.journal.R
 import my.journal.data.DocumentStore
+import my.journal.data.DraftStore
 import my.journal.model.ExportDirections
 import my.journal.model.RecordDisplay
 import my.journal.model.ExportOptions
@@ -278,6 +280,40 @@ fun ExportRecordDialog(
     var document by remember { mutableStateOf(initialDocument) }
     var documentViewerOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    // Черновик: заполняется автоматически, чтобы ввод не пропал при сворачивании
+    val draftKey = if (initial == null && !isEdit) "export" else null
+    var draftRestored by remember { mutableStateOf(false) }
+    LaunchedEffect(draftKey) {
+        if (draftKey != null && !draftRestored) {
+            val d = DraftStore.load(context, draftKey)
+            if (d.isNotEmpty()) {
+                if (product.isNullOrBlank()) product = d["product"]
+                if (color.isNullOrBlank()) color = d["color"]
+                if (place.isNullOrBlank()) place = d["place"]
+                if (packaging.isNullOrBlank()) packaging = d["packaging"]
+                if (transport.isNullOrBlank()) transport = d["transport"]
+                if (transportUnitsRaw.isBlank()) transportUnitsRaw = d["units"].orEmpty()
+                if (quantityRaw.isBlank()) quantityRaw = d["quantity"].orEmpty()
+            }
+            draftRestored = true
+        }
+    }
+    LaunchedEffect(draftKey, product, color, place, packaging, transport, transportUnitsRaw, quantityRaw) {
+        if (draftKey == null) return@LaunchedEffect
+        DraftStore.save(
+            context,
+            draftKey,
+            mapOf(
+                "product" to product.orEmpty(),
+                "color" to color.orEmpty(),
+                "place" to place.orEmpty(),
+                "packaging" to packaging.orEmpty(),
+                "transport" to transport.orEmpty(),
+                "units" to transportUnitsRaw,
+                "quantity" to quantityRaw,
+            ),
+        )
+    }
     val scope = rememberCoroutineScope()
     val documentPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -354,6 +390,7 @@ fun ExportRecordDialog(
         val title = "${product!!}, $transportDisplay, $qtyLabel, ${place!!}"
         // Примечание: цвет заглавными (как раньше), тара — из единого списка
         val note = "${color!!.uppercase(RU_LOCALE)}, ${packaging!!}"
+        DraftStore.clear(context, "export")
         onConfirm(title, note, direction, document)
     }
 

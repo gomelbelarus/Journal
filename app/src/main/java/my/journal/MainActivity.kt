@@ -25,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import my.journal.data.AppPreferences
 import my.journal.data.DocumentStore
+import my.journal.data.BackupSchedule
+import android.widget.Toast
 import my.journal.data.RecordsStore
 import my.journal.data.ThemeMode
 import my.journal.model.AppScreen
@@ -58,6 +60,16 @@ class MainActivity : ComponentActivity() {
 
         // Автоматическая проверка обновлений из GitHub через 2 секунды после запуска
         UpdateController.autoCheck(this)
+
+        // Напоминание о резервной копии: раз в неделю, не чаще раза в сутки
+        if (BackupSchedule.shouldRemind(this)) {
+            BackupSchedule.markReminded(this)
+            Toast.makeText(
+                this,
+                "Пора сделать резервную копию журналов: Настройки → Резервное копирование",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
 
         setContent {
             val haptics = rememberHaptics()
@@ -166,6 +178,18 @@ class MainActivity : ComponentActivity() {
                         AppScreen.Analytics -> AnalyticsScreen(
                             store = recordsStore,
                             onBack = ::navigateBack,
+                            onOpenAudit = { navigateTo(AppScreen.Audit) },
+                        )
+
+                        AppScreen.Audit -> AuditScreen(
+                            store = recordsStore,
+                            onBack = ::navigateBack,
+                        )
+
+                        AppScreen.ShiftClose -> ShiftCloseScreen(
+                            store = recordsStore,
+                            onBack = ::navigateBack,
+                            onOpenAudit = { navigateTo(AppScreen.Audit) },
                         )
 
                         AppScreen.Archive -> ArchiveScreen(

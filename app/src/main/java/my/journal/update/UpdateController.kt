@@ -232,6 +232,14 @@ object UpdateController {
             return
         }
         scope.launch {
+            // Страховка на момент установки: файл мог быть подменён между загрузкой и нажатием
+            val verified = withContext(Dispatchers.IO) {
+                runCatching { verifyPackage(context.applicationContext, apk) }.isSuccess
+            }
+            if (!verified) {
+                synchronized(lock) { _state.value = UpdateState.DownloadError(s.info) }
+                return@launch
+            }
             runCatching { Updater.install(context.applicationContext, apk) }
                 .onFailure { _state.value = UpdateState.DownloadError(s.info) }
         }

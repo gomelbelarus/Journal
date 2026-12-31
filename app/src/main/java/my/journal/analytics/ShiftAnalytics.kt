@@ -6,6 +6,7 @@ import my.journal.model.PotashOptions
 import my.journal.model.RecordDisplay
 import my.journal.model.TareFields
 import my.journal.report.ShiftReportGenerator
+import my.journal.model.Numbers
 import my.journal.model.PotashFill
 import my.journal.ui.components.computePotashSummary
 import my.journal.ui.components.parseExportRecord
@@ -157,12 +158,45 @@ object ShiftAnalytics {
         return format.format(Date(nowMs)).replaceFirstChar { it.uppercase(RU) }
     }
 
+    /**
+     * Кэш итогов: годовой период на большом архиве считается заметно долго,
+     * а при переключении «месяц ⇄ год» и фильтров одни и те же данные считаются повторно.
+     * Ключ — отпечаток архива + параметры, поэтому кэш не отдаёт устаревшие числа.
+     */
+    private const val CACHE_SIZE = 4
+    private val cache = object : LinkedHashMap<String, AnalyticsData>(CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AnalyticsData>?): Boolean =
+            size > CACHE_SIZE
+    }
+
+    /** Отпечаток архива: количество, границы по времени и последние идентификаторы. */
+    private fun archiveFingerprint(archive: List<JournalRecord>): String {
+        if (archive.isEmpty()) return "0"
+        val ids = archive.takeLast(3).joinToString(",") { it.id.toString() }
+        val maxStamp = archive.maxOf { it.createdAtMs }
+        return "${archive.size}:$maxStamp:$ids"
+    }
+
     fun build(
         archive: List<JournalRecord>,
         period: AnalyticsPeriod,
         filter: AnalyticsFilter,
         sort: AnalyticsSort,
         nowMs: Long = System.currentTimeMillis(),
+    ): AnalyticsData {
+        val cacheKey = "${archiveFingerprint(archive)}|$period|$filter|$sort|${nowMs / 60_000}"
+        synchronized(cache) { cache[cacheKey] }?.let { return it }
+        return buildUncached(archive, period, filter, sort, nowMs).also { data ->
+            synchronized(cache) { cache[cacheKey] = data }
+        }
+    }
+
+    private fun buildUncached(
+        archive: List<JournalRecord>,
+        period: AnalyticsPeriod,
+        filter: AnalyticsFilter,
+        sort: AnalyticsSort,
+        nowMs: Long,
     ): AnalyticsData {
         val (startMs, endMs) = periodBounds(period, nowMs)
         val periodShifts = archive.filter { it.createdAtMs in startMs until endMs }
@@ -227,11 +261,8 @@ object ShiftAnalytics {
         )
     }
 
-    internal fun formatTonnes(value: Double): String {
-        val rounded = kotlin.math.round(value * 100.0) / 100.0
-        val plain = if (rounded % 1.0 == 0.0) rounded.toLong().toString() else rounded.toString()
-        return plain.replace('.', ',')
-    }
+    /** Тонны без округления — см. [my.journal.model.Numbers]. */
+    internal fun formatTonnes(value: Double): String = Numbers.exact(value)
 
     /** «08:14» — время создания записи смены, чтобы различать смены одного дня. */
     private fun shiftStamp(timestampMs: Long): String {
@@ -581,11 +612,7 @@ object ShiftAnalytics {
         }
 
         /** «+2,4 п.п. к прошлой смене» / «−1,8 п.п. …». */
-        private fun deltaLabel(delta: Double): String {
-            val sign = if (delta >= 0.0) "+" else "−"
-            val value = String.format(Locale.US, "%.1f", kotlin.math.abs(delta)).replace('.', ',')
-            return "$sign$value п.п. к прошлой смене"
-        }
+        private fun deltaLabel(delta: Double): String = Numbers.deltaPp(delta) + " к прошлой смене"
 
         /** Подпись под мини-графиком: сколько смен и общая динамика. */
         private fun sparkCaption(history: List<Double>, delta: Double?): String {

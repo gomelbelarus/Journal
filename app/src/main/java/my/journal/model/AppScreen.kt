@@ -15,6 +15,10 @@ sealed interface AppScreen {
     data object Archive : AppScreen
     data object Analytics : AppScreen
     data object Settings : AppScreen
+    /** Проверка журнала: ошибки учёта, дубли, отгрузки без документа. */
+    data object Audit : AppScreen
+    /** Мастер закрытия смены: проверка → PNG-отчёт → архив. */
+    data object ShiftClose : AppScreen
 }
 
 data class SectionMeta(

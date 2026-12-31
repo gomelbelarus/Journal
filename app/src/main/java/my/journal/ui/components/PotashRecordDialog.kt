@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,13 +43,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import java.math.BigDecimal
 import java.math.RoundingMode
 import my.journal.R
+import my.journal.data.DraftStore
 import my.journal.data.JournalRecord
+import my.journal.model.Numbers
+import my.journal.model.PotashFill
 import my.journal.model.PotashOptions
 import my.journal.ui.theme.LocalUiScale
 
@@ -110,12 +115,11 @@ fun parsePotashCalcCard(record: JournalRecord): PotashCalcFields {
     )
 }
 
-/** Форматирует число тонн без лишних нулей (например 50.0 -> "50", 12.50 -> "12,5"). */
-internal fun formatTonnes(value: Double): String {
-    val rounded = BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros()
-    val plain = rounded.toPlainString()
-    return if (plain == "-0") "0" else plain.replace('.', ',')
-}
+/**
+ * Форматирует тонны **без округления** (50.0 -> "50", 12.50 -> "12,5", 2270.4375 -> "2 270,4375").
+ * Округление остатков запрещено: из-за него конечный остаток не сходился с суммой по наименованиям.
+ */
+internal fun formatTonnes(value: Double): String = Numbers.exact(value)
 
 /**
  * Разбирает пропорцию «белый/красный»: "5/1" -> 5 частей белого к 1 части красного.
@@ -263,6 +267,38 @@ fun PotashRecordDialog(
     var incomingTransport by remember { mutableStateOf(initial?.incomingTransport) }
     var incomingUnitsRaw by remember { mutableStateOf(initial?.incomingUnits.orEmpty()) }
 
+    // Черновик незаконченной карточки склада
+    val context = LocalContext.current
+    val draftKey = if (initial == null && !isEdit) "potash" else null
+    var draftRestored by remember { mutableStateOf(false) }
+    LaunchedEffect(draftKey) {
+        if (draftKey != null && !draftRestored) {
+            val d = DraftStore.load(context, draftKey)
+            if (d.isNotEmpty()) {
+                if (name == null) name = d["name"]
+                if (operation == null) operation = d["operation"]
+                if (quantityRaw.isBlank()) quantityRaw = d["quantity"].orEmpty()
+                if (incomingTransport == null) incomingTransport = d["transport"]
+                if (incomingUnitsRaw.isBlank()) incomingUnitsRaw = d["units"].orEmpty()
+            }
+            draftRestored = true
+        }
+    }
+    LaunchedEffect(draftKey, name, operation, quantityRaw, incomingTransport, incomingUnitsRaw) {
+        if (draftKey == null) return@LaunchedEffect
+        DraftStore.save(
+            context,
+            draftKey,
+            mapOf(
+                "name" to name.orEmpty(),
+                "operation" to operation.orEmpty(),
+                "quantity" to quantityRaw,
+                "transport" to incomingTransport.orEmpty(),
+                "units" to incomingUnitsRaw,
+            ),
+        )
+    }
+
     val isIncoming = operation == PotashOptions.OP_INCOMING
     val parsedQty = quantityRaw.replace(',', '.').toDoubleOrNull()
     val isQtyValid = parsedQty != null && parsedQty > 0.0
@@ -288,6 +324,7 @@ fun PotashRecordDialog(
         }
         val qtyDisplay = quantityRaw.trim().trimEnd(',', '.')
         val title = "${name!!}, ($qtyDisplay ${declineTonnes(qtyDisplay)})"
+        DraftStore.clear(context, "potash")
         onConfirm(title, buildNote())
     }
 
@@ -534,6 +571,20 @@ fun PotashCalculatorDialog(
         )
     }
 
+    // Валидация на вводе: что именно не так с текущими числами
+    val fillPercent = PotashFill.percentFor(summary.total.closing)
+    val negativeNames = remember(summary) { summary.rows.filter { it.closing < 0.0 }.map { it.name } }
+    val warning: String? = when {
+        summary.total.closing < 0.0 ->
+            "Расход больше остатка: итог ${Numbers.tonnes(summary.total.closing)}"
+        negativeNames.isNotEmpty() ->
+            "Отрицательный остаток: ${negativeNames.joinToString(", ")}"
+        fillPercent > 100.0 ->
+            "Переполнение чаши: ${PotashFill.percentLabel(summary.total.closing)} " +
+                "(${Numbers.tonnes(summary.total.closing)}). Проверьте количество."
+        else -> null
+    }
+
     fun saveSummary() {
         haptics.confirm()
         val t = summary.total
@@ -764,6 +815,20 @@ fun PotashCalculatorDialog(
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                         )
+                    }
+                    if (warning != null) {
+                        Surface(
+                            shape = RoundedCornerShape(s.dp(12f)),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = warning,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = s.dp(10f), vertical = s.dp(8f)),
+                            )
+                        }
                     }
                     OutlinedButton(
                         onClick = {

@@ -53,11 +53,6 @@ object PotashFill {
     fun percentLabel(tonnes: Double): String =
         "${cappedPercent(tonnes).let { kotlin.math.round(it) }.toInt()}%"
 
-    /** Подпись тоннажа с одним знаком и пробелом разрядов: «2 270,4 т». */
-    fun tonnesLabel(tonnes: Double): String {
-        val value = if (tonnes > 0.0) tonnes else 0.0
-        return String.format(java.util.Locale.US, "%,.1f", value)
-            .replace(",", "\u00a0")
-            .replace(".", ",") + " т"
-    }
+    /** Подпись тоннажа без округления: «2 270,4375 т». */
+    fun tonnesLabel(tonnes: Double): String = Numbers.tonnes(if (tonnes > 0.0) tonnes else 0.0)
 }

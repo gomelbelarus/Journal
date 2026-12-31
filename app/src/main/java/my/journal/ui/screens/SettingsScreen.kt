@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import my.journal.R
 import my.journal.data.AppSettings
+import my.journal.data.BackupSchedule
 import my.journal.data.RecordsStore
 import my.journal.data.ThemeMode
 import my.journal.tile.JournalTileService
@@ -116,6 +117,7 @@ fun SettingsScreen(
                 out.flush()
             } ?: error("OutputStream is null")
         }.isSuccess
+        if (ok) BackupSchedule.markBackupCreated(context)
         Toast.makeText(
             context,
             if (ok) "Резервная копия сохранена (журналы и документы)" else "Не удалось сохранить резервную копию",
@@ -280,6 +282,12 @@ fun SettingsScreen(
 
                 // Резервное копирование журналов (проверка обновлений выполняется только автоматически)
                 SettingsCard(title = "Резервное копирование журналов и документов") {
+                    Text(
+                        text = "Автобэкап: раз в ${BackupSchedule.INTERVAL_DAYS} дней · " +
+                            BackupSchedule.statusText(context),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),

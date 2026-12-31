@@ -39,6 +39,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -134,6 +135,8 @@ fun ArchiveScreen(
     // Карточка склада калия: мини-диалог и 3D-окно заполняемости
     var potashMini by remember { mutableStateOf<PotashArchiveEntry?>(null) }
     var potashFill by remember { mutableStateOf<PotashArchiveEntry?>(null) }
+    // Поиск по архиву: дата, смена, заголовки и примечания записей
+    var query by remember { mutableStateOf("") }
 
     val items = store.archive
 
@@ -270,6 +273,38 @@ fun ArchiveScreen(
                     verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
                 ) {
                     item {
+                        OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = s.dp(18f), vertical = s.dp(6f)),
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    shape = RoundedCornerShape(16.dp),
+                    placeholder = {
+                        Text(
+                            text = "Поиск по архиву",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { haptics.tap(); query = "" }) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_close),
+                                    contentDescription = "Очистить",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                        )
+                    }
+                    item {
                         Text(
                             text = "Журналов в архиве: ${items.size}",
                             style = MaterialTheme.typography.bodySmall,
@@ -359,6 +394,7 @@ fun ArchiveScreen(
                             },
                         ) {
                             ArchiveRecordCard(
+                                query = query,
                                 record = record,
                                 dateLabel = dateText,
                                 shiftLabel = shiftName,
@@ -511,10 +547,20 @@ fun ArchiveScreen(
                                 }
                                 previewSections.forEach { section ->
                                     val sectionTitle = section.title
-                                    val sectionRecords = ExportDisplay.sortForDisplay(
+                                    val sortedRecords = ExportDisplay.sortForDisplay(
                                         section.records.firstOrNull()?.sectionKey,
                                         section.records,
                                     )
+                                    // Поиск: оставляем только совпавшие записи раздела
+                                    val needle = query.trim().lowercase()
+                                    val sectionRecords = if (needle.isEmpty()) {
+                                        sortedRecords
+                                    } else {
+                                        sortedRecords.filter { rec ->
+                                            rec.title.lowercase().contains(needle) ||
+                                                rec.note.lowercase().contains(needle)
+                                        }
+                                    }
                                     val sectionLines = section.lines
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
@@ -801,6 +847,7 @@ fun ArchiveScreen(
 @Composable
 private fun ArchiveRecordCard(
     record: JournalRecord,
+    query: String = "",
     dateLabel: String,
     shiftLabel: String,
     onClick: () -> Unit,

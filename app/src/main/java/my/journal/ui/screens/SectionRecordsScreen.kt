@@ -42,9 +42,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
@@ -116,7 +116,6 @@ import my.journal.ui.components.parsePackingRecord
 import my.journal.ui.components.parsePotashCalcCard
 import my.journal.ui.components.parsePotashRecord
 import my.journal.ui.components.rememberHaptics
-import my.journal.ui.theme.LocalUiScale
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -177,8 +176,22 @@ fun SectionRecordsScreen(
     }
     val potashPercentLabel = potashFillState?.percentLabel
     var showFillDialog by remember { mutableStateOf(false) }
+    // Поиск по записям раздела: заголовок, примечание и то, что видно на карточке
+    var query by remember { mutableStateOf("") }
     // Записи без единиц транспорта (продукт в том же транспорте) показываем ниже карточек с вагонами
     val shownItems = remember(items) { ExportDisplay.sortForDisplay(meta.key, items) }
+    val visibleItems = remember(shownItems, query) {
+        val needle = query.trim().lowercase()
+        if (needle.isEmpty()) {
+            shownItems
+        } else {
+            shownItems.filter { rec ->
+                rec.title.lowercase().contains(needle) ||
+                    rec.note.lowercase().contains(needle) ||
+                    ExportDisplay.displayTitle(meta.key, rec.title).lowercase().contains(needle)
+            }
+        }
+    }
 
     fun removeWithUndo(record: JournalRecord) {
         val removed = store.delete(record.id) ?: return
@@ -472,6 +485,47 @@ fun SectionRecordsScreen(
                     }
                 }
 
+                if (items.size > 2) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        shape = RoundedCornerShape(16.dp),
+                        placeholder = {
+                            Text(
+                                text = "Поиск по записям",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { haptics.tap(); query = "" }) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_close),
+                                        contentDescription = "Очистить",
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                }
+
                 if (items.isEmpty()) {
                     EmptyRecordsState(
                         iconRes = meta.iconRes,
@@ -493,7 +547,20 @@ fun SectionRecordsScreen(
                         contentPadding = PaddingValues(bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(shownItems, key = { it.id }) { record ->
+                        if (visibleItems.isEmpty() && query.isNotBlank()) {
+                            item {
+                                Text(
+                                    text = "Ничего не найдено по запросу «$query»",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 24.dp),
+                                )
+                            }
+                        }
+                        items(visibleItems, key = { it.id }) { record ->
                             SwipeableRecordCard(
                                 record = record,
                                 percentLabel = if (isPotashCalcCard(record)) potashPercentLabel else null,

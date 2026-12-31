@@ -18,11 +18,14 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import my.journal.data.AppPreferences
 import my.journal.data.DocumentStore
 import my.journal.data.BackupSchedule
@@ -136,6 +139,8 @@ class MainActivity : ComponentActivity() {
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor,
             ) {
+            // Явный Box на всё окно: экраны, оверлеи и окно рендера лежат слоями друг над другом
+            Box(modifier = Modifier.fillMaxSize()) {
                 AnimatedContent(
                     targetState = currentScreen,
                     transitionSpec = {
@@ -242,6 +247,7 @@ class MainActivity : ComponentActivity() {
 
                 // Окно 3D-рендера склада: рисуется в корне, поэтому кнопка «Поделиться» всегда в кадре
                 FillOverlayHost()
+            }
             }
         }
     }

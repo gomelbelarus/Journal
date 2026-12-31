@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import java.io.File
@@ -161,6 +162,7 @@ private fun FillOverlayContent(
     Surface(
         modifier = Modifier
             .fillMaxSize()
+            .zIndex(10f)
             // пока окно открыто, нажатия не проваливаются на экран под ним
             .pointerInput(Unit) {
                 awaitPointerEventScope {

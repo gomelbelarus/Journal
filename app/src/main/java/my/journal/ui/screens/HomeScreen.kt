@@ -499,6 +499,151 @@ private fun HeaderRow(onShare: () -> Unit) {
     }
 }
 
+/** Карточка смены: смена, время, тонны и полоса заполняемости чаши. */
+@Composable
+private fun ShiftHero(
+    shiftInfo: ShiftInfo,
+    snapshot: HomeSnapshot,
+    onOpenFill: () -> Unit,
+) {
+    val s = LocalUiScale.current
+    val haptics = rememberHaptics()
+    // Цвета Material 3: карточка смены — primaryContainer, без «чёрного» блока
+    val heroBg = MaterialTheme.colorScheme.primaryContainer
+    val heroText = MaterialTheme.colorScheme.onPrimaryContainer
+    val fillPercent = PotashFill.cappedPercent(snapshot.fillTonnes)
+    val hasFill = snapshot.fillTonnes > 0.0
+
+    Surface(
+        shape = RoundedCornerShape(s.dp(20f)),
+        color = heroBg,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(s.dp(14f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
+        ) {
+            AutoScaledText(
+                text = "${shiftInfo.shiftTitle.uppercase()} · ${if (shiftInfo.isDayShift) "ДЕНЬ" else "НОЧЬ"}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = heroText,
+                maxLines = 1,
+            )
+            Text(
+                text = "${shiftInfo.periodLabel} · смена идёт",
+                style = MaterialTheme.typography.labelSmall,
+                color = heroText.copy(alpha = 0.7f),
+                maxLines = 1,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = s.dp(4f)),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = Numbers.tonnes(snapshot.totalTonnes),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "отгружено · записей: ${snapshot.records}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = heroText.copy(alpha = 0.7f),
+                    )
+                }
+                if (hasFill) {
+                    Surface(
+                        shape = RoundedCornerShape(s.dp(12f)),
+                        color = heroText.copy(alpha = 0.12f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(s.dp(12f)))
+                            .clickable { haptics.tap(); onOpenFill() },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = s.dp(10f), vertical = s.dp(6f)),
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            Text(
+                                text = "чаша ${PotashFill.percentLabel(snapshot.fillTonnes)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = heroText,
+                            )
+                            Text(
+                                text = "3D →",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = heroText.copy(alpha = 0.7f),
+                            )
+                        }
+                    }
+                }
+            }
+            if (hasFill) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = s.dp(4f))
+                        .height(s.dp(6f))
+                        .clip(RoundedCornerShape(s.dp(3f)))
+                        .background(heroText.copy(alpha = 0.18f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fillPercent.toFloat() / 100f)
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(s.dp(3f)))
+                            .background(Color(0xFFC19A8B)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KpiRow(snapshot: HomeSnapshot) {
+    val s = LocalUiScale.current
+    val items = listOf(
+        snapshot.records.toString() to "записей",
+        Numbers.tonnes(snapshot.totalTonnes) to "экспорт + РБ + фасовка",
+        Numbers.tonnes(snapshot.potashClosing) to "в чаше",
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
+    ) {
+        items.forEach { (value, label) ->
+            Surface(
+                shape = RoundedCornerShape(s.dp(16f)),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(modifier = Modifier.padding(s.dp(10f))) {
+                    AutoScaledText(
+                        text = value,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        minFontSize = 8.sp,
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                    )
+                }
+            }
+        }
+    }
+}
+
 /**
  * Плитка раздела на главном экране.
  *
@@ -568,6 +713,7 @@ private fun HomeTileCard(
     }
 }
 
+@Composable
 private fun PrimaryAction(text: String, onClick: () -> Unit) {
     val s = LocalUiScale.current
     Surface(

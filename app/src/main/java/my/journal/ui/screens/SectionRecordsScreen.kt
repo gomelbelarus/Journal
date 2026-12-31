@@ -106,6 +106,7 @@ import my.journal.ui.components.OtherTransferDialog
 import my.journal.ui.components.isStructuredOtherTransfer
 import my.journal.ui.components.PotashCalcFields
 import my.journal.ui.components.PotashCalculatorDialog
+import my.journal.ui.components.PotashFillDialog
 import my.journal.ui.components.PotashRecordDialog
 import my.journal.ui.components.TareRecordDialog
 import my.journal.model.PotashFill
@@ -161,14 +162,21 @@ fun SectionRecordsScreen(
     }
 
     val items = store.recordsFor(meta.key)
-    // Заполняемость склада хлористого калия для карточки расчёта
-    val potashPercentLabel = remember(items) {
+    // Заполняемость склада хлористого калия: процент в карточке + тоннаж для 3D-окна
+    val potashFillState = remember(items) {
         if (meta.screen == AppScreen.PotashWarehouse) {
-            PotashFill.percentLabel(computePotashSummary(items).total.closing)
+            val closing = computePotashSummary(items).total.closing
+            PotashFillViewState(
+                percentLabel = PotashFill.percentLabel(closing),
+                tonnesLabel = PotashFill.tonnesLabel(closing),
+                hasCalculation = items.any { isPotashCalcCard(it) },
+            )
         } else {
             null
         }
     }
+    val potashPercentLabel = potashFillState?.percentLabel
+    var showFillDialog by remember { mutableStateOf(false) }
     // Записи без единиц транспорта (продукт в том же транспорте) показываем ниже карточек с вагонами
     val shownItems = remember(items) { ExportDisplay.sortForDisplay(meta.key, items) }
 
@@ -245,7 +253,39 @@ fun SectionRecordsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
                             ) {
-                                Spacer(modifier = Modifier.weight(1f))
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptics.tap()
+                                        showFillDialog = true
+                                    },
+                                    enabled = potashFillState?.hasCalculation == true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = s.dp(46f)),
+                                    shape = RoundedCornerShape(s.dp(16f)),
+                                    contentPadding = PaddingValues(horizontal = s.dp(10f), vertical = s.dp(6f)),
+                                ) {
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_warehouse),
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .align(Alignment.CenterStart)
+                                                .size(s.dp(19f)),
+                                        )
+                                        AutoScaledText(
+                                            text = "ЗАПОЛНЯЕМОСТЬ",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            textAlign = TextAlign.Center,
+                                            minFontSize = 8.sp,
+                                            modifier = Modifier
+                                                .align(Alignment.Center)
+                                                .padding(horizontal = s.dp(20f)),
+                                        )
+                                    }
+                                }
                                 FilledTonalButton(
                                     onClick = {
                                         haptics.tap()
@@ -719,6 +759,17 @@ fun SectionRecordsScreen(
                 },
             )
         }
+    }
+
+    if (showFillDialog && potashFillState != null) {
+        PotashFillDialog(
+            percentLabel = potashFillState.percentLabel,
+            tonnesLabel = potashFillState.tonnesLabel,
+            onDismiss = {
+                haptics.tap()
+                showFillDialog = false
+            },
+        )
     }
 
     if (showPotashCalcDialog && meta.screen == AppScreen.PotashWarehouse) {
@@ -1378,3 +1429,10 @@ private fun formatRemaining(createdAtMs: Long, nowMs: Long): String {
     val minutes = totalMin % 60
     return if (hours > 0) "ост. $hours ч $minutes мин" else "ост. $minutes мин"
 }
+
+/** Состояние заполняемости: процент в карточке расчёта, тоннаж и доступность 3D-окна. */
+private data class PotashFillViewState(
+    val percentLabel: String,
+    val tonnesLabel: String,
+    val hasCalculation: Boolean,
+)

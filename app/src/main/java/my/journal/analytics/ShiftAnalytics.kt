@@ -6,6 +6,8 @@ import my.journal.model.PotashOptions
 import my.journal.model.RecordDisplay
 import my.journal.model.TareFields
 import my.journal.report.ShiftReportGenerator
+import my.journal.model.PotashFill
+import my.journal.ui.components.computePotashSummary
 import my.journal.ui.components.parseExportRecord
 import my.journal.ui.components.parsePackingRecord
 import my.journal.ui.components.parsePotashRecord
@@ -246,6 +248,11 @@ object ShiftAnalytics {
         private val tareByMarking = mutableMapOf<String, Bucket>()
         private val potashByName = mutableMapOf<String, Bucket>()
 
+        /** Сырые записи склада калия — нужны для расчёта заполняемости чаши. */
+        private val potashRecords = mutableListOf<JournalRecord>()
+        /** Те же записи в виде карточек для раскрытия строки аналитики. */
+        private val potashFillDetails = mutableListOf<RecordDetail>()
+
         // Записи для раскрытия строк сводки «ЭКСПОРТ / ПО РБ / ФАСОВКА / ТАРА / КАЛИЙ»
         private val exportRecords = mutableListOf<RecordDetail>()
         private val rbRecords = mutableListOf<RecordDetail>()
@@ -364,6 +371,8 @@ object ShiftAnalytics {
                     val f = parsePotashRecord(rec.title, rec.note)
                     val qty = f.quantity.replace(',', '.').toDoubleOrNull() ?: 0.0
                     val potashDetail = detail(badge = "КАЛИЙ")
+                    potashRecords += rec
+                    potashFillDetails += potashDetail
                     when (f.operation) {
                         PotashOptions.OP_INCOMING -> {
                             potashIncome += qty
@@ -500,9 +509,33 @@ object ShiftAnalytics {
                             records = b.records.newestFirst(),
                         )
                     }
-                add(card("potash", "Склад хлористого калия", "приход и расход по наименованиям", ACCENT_POTASH, rows))
+                val fillRow = potashFillRow()
+                val potashRows = if (fillRow != null) listOf(fillRow) + rows else rows
+                add(
+                    card(
+                        "potash",
+                        "Склад хлористого калия",
+                        if (fillRow != null) "заполняемость чаши, приход и расход" else "приход и расход по наименованиям",
+                        ACCENT_POTASH,
+                        potashRows,
+                    )
+                )
             }
         }.filter { it.rows.isNotEmpty() }
+
+        /** «Заполняемость чаши» — первая строка карточки склада, с полосой 0…100 %. */
+        private fun potashFillRow(): AnalyticsRow? {
+            if (potashRecords.isEmpty()) return null
+            val closing = computePotashSummary(potashRecords).total.closing
+            val percent = PotashFill.cappedPercent(closing)
+            return AnalyticsRow(
+                label = "Заполняемость чаши",
+                value = PotashFill.percentLabel(closing),
+                detail = "в чаше ${PotashFill.tonnesLabel(closing)} · записей: ${potashRecords.size}",
+                progress = (percent / 100.0).toFloat().coerceIn(0f, 1f),
+                records = potashFillDetails.newestFirst(),
+            )
+        }
 
         private fun card(
             key: String,

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -100,7 +101,7 @@ fun PotashFillDialog(
             modifier = Modifier.fillMaxSize(),
             color = Color.Black,
         ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
@@ -109,6 +110,7 @@ fun PotashFillDialog(
                         vertical = s.dp(if (s.isCompactHeight) 8f else 12f),
                     ),
             ) {
+            Column(modifier = Modifier.fillMaxSize()) {
                 // ——— шапка: название, процент, закрыть
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -184,87 +186,66 @@ fun PotashFillDialog(
                     )
                 }
 
-                // ——— нижняя панель: всегда в пределах экрана
-                Column(
+                // резерв под кнопку «Поделиться»: рендер никогда не уйдёт под неё
+                Spacer(modifier = Modifier.height(s.dp(if (s.isCompactHeight) 56f else 68f)))
+            }
+
+            // ——— кнопка «Поделиться» прижата к низу окна и видна при любой ориентации
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
+            ) {
+                shareError?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFFFB4AB),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                FilledTonalButton(
+                    onClick = {
+                        if (shareBusy) return@FilledTonalButton
+                        shareBusy = true
+                        shareError = null
+                        scope.launch {
+                            val error = runCatching {
+                                val bitmap = renderLayer.toImageBitmap().asAndroidBitmap()
+                                val file = withContext(Dispatchers.IO) { writePng(context, bitmap) }
+                                shareFillImage(context, file)
+                            }.exceptionOrNull()
+                            shareBusy = false
+                            if (error != null) {
+                                shareError = "Не удалось поделиться: ${error.message ?: "ошибка"}"
+                            }
+                        }
+                    },
+                    enabled = !shareBusy,
+                    shape = RoundedCornerShape(s.dp(16f)),
+                    contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = s.dp(6f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = s.dp(if (s.isCompactHeight) 4f else 8f)),
-                    verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
-                ) {
-                    shareError?.let { message ->
-                        Text(
-                            text = message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFFFFB4AB),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    FilledTonalButton(
-                        onClick = {
-                            if (shareBusy) return@FilledTonalButton
-                            shareBusy = true
-                            shareError = null
-                            scope.launch {
-                                val error = runCatching {
-                                    val bitmap = renderLayer.toImageBitmap().asAndroidBitmap()
-                                    val file = withContext(Dispatchers.IO) { writePng(context, bitmap) }
-                                    shareFillImage(context, file)
-                                }.exceptionOrNull()
-                                shareBusy = false
-                                if (error != null) {
-                                    shareError = "Не удалось поделиться: ${error.message ?: "ошибка"}"
-                                }
-                            }
-                        },
-                        enabled = !shareBusy,
-                        shape = RoundedCornerShape(s.dp(16f)),
-                        contentPadding = PaddingValues(horizontal = s.dp(12f), vertical = s.dp(6f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = s.dp(46f)),
+                        .heightIn(min = s.dp(46f)),
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_share),
-                            contentDescription = null,
-                            modifier = Modifier.size(s.dp(18f)),
-                        )
-                        Spacer(modifier = Modifier.width(s.dp(8f)))
-                        AutoScaledText(
-                            text = if (shareBusy) "ГОТОВИМ ФАЙЛЫ…" else "ПОДЕЛИТЬСЯ",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_share),
+                        contentDescription = null,
+                        modifier = Modifier.size(s.dp(18f)),
+                    )
+                    Spacer(modifier = Modifier.width(s.dp(8f)))
+                    AutoScaledText(
+                        text = if (shareBusy) "ГОТОВИМ ФАЙЛЫ…" else "ПОДЕЛИТЬСЯ",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                    )
                 }
+            }
             }
         }
     }
-}
-
-
-/** Сохраняет кадр рендера в кеш как PNG. */
-private fun writePng(context: Context, bitmap: Bitmap): File {
-    val dir = File(context.cacheDir, "share").apply { mkdirs() }
-    val file = File(dir, "zapolnyaemost.png")
-    file.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
-    return file
-}
-
-/** Открывает системное «Поделиться» с готовой картинкой рендера. */
-private fun shareFillImage(context: Context, file: File) {
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.share", file)
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "image/png"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_SUBJECT, "Заполняемость склада хлористого калия")
-        putExtra(Intent.EXTRA_TEXT, "3D-рендер заполняемости склада хлористого калия на конец смены")
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    val chooser = Intent.createChooser(intent, "Поделиться рендером").apply {
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-    context.startActivity(chooser)
 }

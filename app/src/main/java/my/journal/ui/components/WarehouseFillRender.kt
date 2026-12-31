@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,30 +22,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * Живой 3D-рендер заполняемости склада хлористого калия.
+ * Живой 3D-рендер заполняемости склада хлористого калия (согласованный вид 1.4).
  *
- * Рисуется прямо в приложении по фактическим данным журнала, поэтому процент
- * и тоннаж всегда совпадают с архивом.
+ * Логика повторяет утверждённый прототип:
+ *  - контур чаши в метрах: (0,0) → (24,0) → (24,36) → (10,36) → (10,42) → (0,42), высота стен
+ *    на рендере 9,4 м (реальные 3,4 м), чтобы была видна анимация заполнения;
+ *  - камера: наклон 90° → 14°, поворот 20° — как в согласованной анимации;
+ *  - пол — неоновая сетка 4 × 4 м внутри контура, стены — прозрачные грани с неоновым контуром
+ *    и стойками по углам, материал — призма того же контура с верхней площадкой «лёд»;
+ *  - справа шкала высоты 3,4 м и текущий уровень.
  *
- * Раскладка жёсткая и одинаково работает в портретной и альбомной ориентации:
- * заголовок сверху, чаша в середине, процент с подписью снизу. Текст никогда
- * не накладывается на рендер, потому что у каждой части своя полоса.
- *
- * Цикл анимации: медленное заполнение чаши снизу вверх с набором процента →
- * набор подписи по буквам → пауза с пробегающим блеском → повтор.
+ * Данные всегда настоящие: процент и тоннаж приходят из журнала, поэтому окно и архив совпадают.
  */
 @Composable
 fun WarehouseFillRender(
@@ -56,6 +60,7 @@ fun WarehouseFillRender(
     modifier: Modifier = Modifier,
 ) {
     val value = percent.coerceIn(0f, 1f)
+    val measurer = rememberTextMeasurer()
 
     val transition = rememberInfiniteTransition(label = "fill_render")
     val phase by transition.animateFloat(
@@ -68,21 +73,23 @@ fun WarehouseFillRender(
         label = "fill_phase",
     )
 
-    val fill = ((phase - 0.06f) / 0.46f).coerceIn(0f, 1f)
+    // наклон камеры в начале цикла, затем медленное заполнение
+    val tilt = ((phase - 0.02f) / 0.12f).coerceIn(0f, 1f)
+    val phi = 90f - 76f * (tilt * tilt * (3f - 2f * tilt))
+    val fill = ((phase - 0.10f) / 0.45f).coerceIn(0f, 1f)
     val eased = fill * fill * (3f - 2f * fill)
     val level = value * eased
     val shownPercent = (value * eased * 100f).toInt()
-    val typed = ((phase - 0.58f) / 0.22f).coerceIn(0f, 1f)
-    val shine = ((phase - 0.82f) / 0.18f).coerceIn(0f, 1f)
 
+    val typed = ((phase - 0.58f) / 0.22f).coerceIn(0f, 1f)
+    val sweep = ((phase - 0.84f) / 0.16f).coerceIn(0f, 1f)
     val caption = "заполнение большой чаши на конец смены"
     val captionShown = caption.substring(0, (caption.length * typed).toInt().coerceIn(0, caption.length))
+    val levelMeters = level * WALL_HEIGHT
 
     BoxWithConstraints(modifier = modifier) {
-        val compact = maxHeight < 260.dp
-
+        val compact = maxHeight < 300.dp
         Column(modifier = Modifier.fillMaxSize()) {
-            // ——— заголовок
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -91,54 +98,36 @@ fun WarehouseFillRender(
             ) {
                 Text(
                     text = "СКЛАД ХЛОРИСТОГО КАЛИЯ",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 10.sp else 12.sp),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = if (compact) 12.sp else 15.sp),
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = Color(0xFFECF4FF),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
                 Text(
                     text = shiftLine,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 7.sp else 8.sp),
-                    color = Color(0xFF4FB6D6),
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 8.sp else 10.sp),
+                    color = Color(0xFF3CE2FF).copy(alpha = 0.85f),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
             }
 
-            // ——— чаша
-            Box(
+            Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawBowl(level = level, shine = shine)
-                }
-                // метки высоты справа — в своей полосе, чашу не перекрывают
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 4.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 18.dp else 30.dp),
-                ) {
-                    Text(
-                        text = "3,4 м",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
-                        color = Color(0xFF9DB2C6),
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = "2,48 м",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
-                        color = Color(0xFFD8E6F3),
-                        maxLines = 1,
-                    )
-                }
+                drawNeonBowl(
+                    level = level,
+                    phi = phi,
+                    sweep = sweep,
+                    levelMeters = levelMeters,
+                    measurer = measurer,
+                    compact = compact,
+                )
             }
 
-            // ——— процент и подпись
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -147,223 +136,272 @@ fun WarehouseFillRender(
             ) {
                 Text(
                     text = "$shownPercent%",
-                    style = MaterialTheme.typography.headlineMedium.copy(fontSize = if (compact) 20.sp else 26.sp),
+                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (compact) 26.sp else 38.sp),
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = Color(0xFFBCCEE4),
                     maxLines = 1,
                 )
                 Text(
                     text = captionShown,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 7.sp else 9.sp),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 9.sp else 12.sp),
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = Color(0xFFE2EEFA),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = "($tonnesLabel)",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 7.sp else 8.sp),
-                    color = Color(0xFFD8E6F3),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 9.sp else 11.sp),
+                    color = Color(0xFFECF4FF),
                     maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
                 )
             }
         }
     }
 }
 
-/**
- * Рисует чашу склада в изометрии: пол, продукт до уровня [level], внешние стены,
- * рёбра, метки высоты и пробегающий блеск.
- *
- * L-контур чаши (вид сверху, x — вправо-вперёд, y — влево-вперёд):
- * (0,0) → (1,0) → (1,0,36) → (0,42,0,36) → (0,42,0,62) → (0,0,62).
- * Ближние к зрителю грани E2…E5 видны, дальние E1 и E6 — стены.
- */
-private fun DrawScope.drawBowl(level: Float, shine: Float) {
+/** Реальная высота стен склада, м. */
+private const val WALL_HEIGHT = 3.4f
+
+/** Высота стен на рендере: выше реальной, чтобы анимация заполнения была видна. */
+private const val WALL_HEIGHT_VIS = 9.4f
+
+/** Контур чаши в метрах — один внешний L-контур, без внутренних секторов. */
+private val OUTLINE = listOf(
+    0f to 0f,
+    24f to 0f,
+    24f to 36f,
+    10f to 36f,
+    10f to 42f,
+    0f to 42f,
+)
+
+private data class V3(val x: Float, val y: Float, val z: Float)
+
+private class Camera(val dir: V3, val right: V3, val up: V3)
+
+private fun camera(phiDeg: Float, thetaDeg: Float): Camera {
+    val p = Math.toRadians(phiDeg.toDouble())
+    val t = Math.toRadians(thetaDeg.toDouble())
+    val sp = sin(p).toFloat()
+    val cp = cos(p).toFloat()
+    val st = sin(t).toFloat()
+    val ct = cos(t).toFloat()
+    return Camera(
+        dir = V3(st * cp, ct * cp, sp),
+        right = V3(ct, -st, 0f),
+        up = V3(-st * sp, -ct * sp, cp),
+    )
+}
+
+private fun DrawScope.drawNeonBowl(
+    level: Float,
+    phi: Float,
+    sweep: Float,
+    levelMeters: Float,
+    measurer: TextMeasurer,
+    compact: Boolean,
+) {
     val w = size.width
     val h = size.height
     if (w <= 0f || h <= 0f) return
 
-    val foot = listOf(
-        0.00f to 0.00f,
-        1.00f to 0.00f,
-        1.00f to 0.36f,
-        0.42f to 0.36f,
-        0.42f to 0.62f,
-        0.00f to 0.62f,
-    )
-    val heightVis = 1.0f
-    val cosA = 0.866f
-    val sinA = 0.5f
-    val zK = 0.62f
+    val cam = camera(phi, 20f)
 
-    // Единичная проекция — чтобы потом подогнать масштаб по фактическим границам
-    fun raw(x: Float, y: Float, z: Float): Offset =
-        Offset((x - y) * cosA, (x + y) * sinA - z * zK)
-
-    val boundsPoints = mutableListOf<Offset>()
-    foot.forEach { (x, y) ->
-        boundsPoints += raw(x, y, 0f)
-        boundsPoints += raw(x, y, heightVis)
+    fun flat(x: Float, y: Float, z: Float): Offset {
+        val px = x * cam.right.x + y * cam.right.y + z * cam.right.z
+        val py = -(x * cam.up.x + y * cam.up.y + z * cam.up.z)
+        return Offset(px, py)
     }
-    val minX = boundsPoints.minOf { it.x }
-    val maxX = boundsPoints.maxOf { it.x }
-    val minY = boundsPoints.minOf { it.y }
-    val maxY = boundsPoints.maxOf { it.y }
 
-    // Справа оставляем полосу под метки высоты
-    val rightReserve = w * 0.16f
-    val availW = (w - rightReserve) * 0.92f
-    val availH = h * 0.94f
-    val scale = minOf(availW / (maxX - minX), availH / (maxY - minY))
-    val offsetX = (w - rightReserve - (maxX - minX) * scale) / 2f - minX * scale
-    val offsetY = (h - (maxY - minY) * scale) / 2f - minY * scale
+    val all = OUTLINE.flatMap { (x, y) -> listOf(flat(x, y, 0f), flat(x, y, WALL_HEIGHT_VIS)) }
+    val minX = all.minOf { it.x }
+    val maxX = all.maxOf { it.x }
+    val minY = all.minOf { it.y }
+    val maxY = all.maxOf { it.y }
+    val scale = minOf(w * 0.70f / (maxX - minX), h * 0.62f / (maxY - minY))
+    val cx = w / 2f - (minX + maxX) / 2f * scale
+    val cy = h * 0.46f - (minY + maxY) / 2f * scale
 
     fun project(x: Float, y: Float, z: Float): Offset {
-        val p = raw(x, y, z)
-        return Offset(p.x * scale + offsetX, p.y * scale + offsetY)
+        val p = flat(x, y, z)
+        return Offset(cx + p.x * scale, cy + p.y * scale)
     }
 
-    fun polygon(points: List<Offset>): Path = Path().apply {
+    fun pathOf(points: List<Offset>): Path = Path().apply {
         moveTo(points[0].x, points[0].y)
         points.drop(1).forEach { lineTo(it.x, it.y) }
         close()
     }
 
-    val steel = Color(0xFF1C7896)
-    val ink = Color(0xFF8FE6F5)
-    val iceTop = Color(0xFFDCE9F5)
-    val iceLight = Color(0xFFBED4E7)
-    val iceMid = Color(0xFFA8C3DA)
-    val iceDark = Color(0xFF8FAEC7)
-    val wallColor = Color(0xFF0B2028)
+    val cyan = Color(0xFF3CE2FF)
+    val cyanDim = Color(0xFF1A6E8C)
+    val materialSide = Color(0xFF96B0CD)
+    val materialTop = Color(0xFFE2EEFA)
 
-    // ——— пол
-    val floor = polygon(foot.map { (x, y) -> project(x, y, 0f) })
-    drawPath(floor, color = Color(0xFF07131A))
-    drawPath(floor, color = steel.copy(alpha = 0.5f), style = Stroke(width = 1.2f))
-
-    // ——— продукт: боковые грани (ближние к зрителю), затем верхняя площадка
-    // Порядок граней — от дальней к ближней, чтобы перекрытия были корректными
-    val visibleEdges = listOf(
-        Triple(4, 5, iceLight),
-        Triple(3, 4, iceMid),
-        Triple(2, 3, iceLight),
-        Triple(1, 2, iceDark),
+    // ——— мягкое свечение под чашей
+    drawCircle(
+        brush = androidx.compose.ui.graphics.Brush.radialGradient(
+            colors = listOf(Color(0xFF0E2A36), Color(0xFF000000)),
+            center = project(12f, 21f, 0f),
+            radius = maxOf(w, h) * 0.55f,
+        ),
+        radius = maxOf(w, h) * 0.55f,
+        center = project(12f, 21f, 0f),
     )
+
+    // ——— пол: неоновая сетка внутри контура
+    val floorPath = pathOf(OUTLINE.map { (x, y) -> project(x, y, 0f) })
+    clipPath(floorPath) {
+        var x = 0f
+        while (x <= 24.01f) {
+            val a = project(x, 0f, 0f)
+            val b = project(x, 42f, 0f)
+            drawLine(cyan.copy(alpha = 0.10f), a, b, strokeWidth = 1f)
+            x += 4f
+        }
+        var y = 0f
+        while (y <= 42.01f) {
+            val a = project(0f, y, 0f)
+            val b = project(24f, y, 0f)
+            drawLine(cyan.copy(alpha = 0.10f), a, b, strokeWidth = 1f)
+            y += 4f
+        }
+    }
+    drawPath(floorPath, color = cyanDim.copy(alpha = 0.65f), style = Stroke(width = 1.2f))
+
+    // ——— материал: призма того же контура до уровня fill
+    val fillHeight = level * WALL_HEIGHT_VIS
     if (level > 0.004f) {
-        visibleEdges.forEach { (a, b, shade) ->
-            val (x1, y1) = foot[a]
-            val (x2, y2) = foot[b]
-            val p1 = project(x1, y1, 0f)
-            val p2 = project(x2, y2, 0f)
-            val p3 = project(x2, y2, level)
-            val p4 = project(x1, y1, level)
-            drawPath(
-                polygon(listOf(p1, p2, p3, p4)),
-                color = shade,
+        // depth, точки грани, это верхняя площадка
+        val faces = mutableListOf<Triple<Float, List<Offset>, Boolean>>()
+        val topPoints = OUTLINE.map { (x, y) -> project(x, y, fillHeight) }
+        val centreX = OUTLINE.sumOf { it.first.toDouble() }.toFloat() / OUTLINE.size
+        val centreY = OUTLINE.sumOf { it.second.toDouble() }.toFloat() / OUTLINE.size
+        faces += Triple(
+            centreX * cam.dir.x + centreY * cam.dir.y + fillHeight * cam.dir.z,
+            topPoints,
+            true,
+        )
+        OUTLINE.indices.forEach { index ->
+            val (x1, y1) = OUTLINE[index]
+            val (x2, y2) = OUTLINE[(index + 1) % OUTLINE.size]
+            val nx = y2 - y1
+            val ny = -(x2 - x1)
+            if (nx * cam.dir.x + ny * cam.dir.y <= 0.001f) return@forEach
+            val mx = (x1 + x2) / 2f
+            val my = (y1 + y2) / 2f
+            faces += Triple(
+                mx * cam.dir.x + my * cam.dir.y + fillHeight * 0.5f * cam.dir.z,
+                listOf(
+                    project(x1, y1, 0f),
+                    project(x2, y2, 0f),
+                    project(x2, y2, fillHeight),
+                    project(x1, y1, fillHeight),
+                ),
+                false,
             )
         }
-
-        val top = polygon(foot.map { (x, y) -> project(x, y, level) })
-        drawPath(
-            top,
-            brush = Brush.linearGradient(
-                colors = listOf(iceTop, iceTop.copy(alpha = 0.88f)),
-                start = project(0f, 0f, level),
-                end = project(1f, 0.62f, level),
-            ),
-        )
-
-        // Блеск пробегает по верхней площадке продукта, за её границы не выходит
-        if (shine > 0f && shine < 1f) {
-            val bandW = w * 0.16f
-            val startX = -bandW + shine * (w + bandW * 2f)
-            clipPath(top) {
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0f),
-                            Color.White.copy(alpha = 0.35f),
-                            Color.White.copy(alpha = 0f),
-                        ),
-                        startX = startX,
-                        endX = startX + bandW,
-                    ),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(w, h),
+        faces.sortedBy { it.first }.forEach { (_, points, isTop) ->
+            if (isTop) {
+                drawPath(pathOf(points), color = materialTop)
+                drawPath(
+                    pathOf(points),
+                    color = Color(0xFFFFF4D6).copy(alpha = 0.9f),
+                    style = Stroke(width = 1.2f),
                 )
+            } else {
+                drawPath(pathOf(points), color = materialSide)
             }
         }
-
-        drawPath(top, color = ink.copy(alpha = 0.85f), style = Stroke(width = 1.6f))
     }
 
-    // ——— дальние стены (E1 и E6) — они за чашей
-    listOf(0 to 1, 5 to 0).forEach { (a, b) ->
-        val (x1, y1) = foot[a]
-        val (x2, y2) = foot[b]
-        val p1 = project(x1, y1, 0f)
-        val p2 = project(x2, y2, 0f)
-        val p3 = project(x2, y2, heightVis)
-        val p4 = project(x1, y1, heightVis)
-        drawPath(polygon(listOf(p1, p2, p3, p4)), color = wallColor)
-        drawLine(
-            color = ink,
-            start = project(x1, y1, heightVis),
-            end = project(x2, y2, heightVis),
-            strokeWidth = 2.4f,
+    // ——— стены: прозрачные грани по всему контуру
+    OUTLINE.indices.forEach { index ->
+        val (x1, y1) = OUTLINE[index]
+        val (x2, y2) = OUTLINE[(index + 1) % OUTLINE.size]
+        drawPath(
+            pathOf(
+                listOf(
+                    project(x1, y1, 0f),
+                    project(x2, y2, 0f),
+                    project(x2, y2, WALL_HEIGHT_VIS),
+                    project(x1, y1, WALL_HEIGHT_VIS),
+                ),
+            ),
+            color = cyan.copy(alpha = 0.07f),
         )
     }
 
-    // ——— рёбра чаши: вертикали по вершинам и верхний контур
-    foot.forEach { (x, y) ->
-        drawLine(
-            color = steel.copy(alpha = 0.55f),
-            start = project(x, y, 0f),
-            end = project(x, y, heightVis),
-            strokeWidth = 1.1f,
-        )
-    }
-    foot.indices.forEach { index ->
-        val (x1, y1) = foot[index]
-        val (x2, y2) = foot[(index + 1) % foot.size]
-        val near = index in listOf(1, 2, 3, 4)
-        drawLine(
-            color = if (near) ink.copy(alpha = 0.55f) else ink,
-            start = project(x1, y1, heightVis),
-            end = project(x2, y2, heightVis),
-            strokeWidth = if (near) 1.3f else 2.2f,
-        )
+    // ——— неоновый контур: верх, низ и стойки по углам
+    val topRim = OUTLINE.map { (x, y) -> project(x, y, WALL_HEIGHT_VIS) }
+    val rimPath = pathOf(topRim)
+    // свечение: широкая полупрозрачная обводка + тонкая яркая
+    drawPath(rimPath, color = cyan.copy(alpha = 0.16f), style = Stroke(width = 7f))
+    drawPath(rimPath, color = cyan.copy(alpha = 0.40f), style = Stroke(width = 3.5f))
+    drawPath(rimPath, color = cyan, style = Stroke(width = 1.8f))
+
+    OUTLINE.forEach { (x, y) ->
+        val start = project(x, y, fillHeight)
+        val end = project(x, y, WALL_HEIGHT_VIS)
+        drawLine(cyan.copy(alpha = 0.25f), start, end, strokeWidth = 5f)
+        drawLine(cyan.copy(alpha = 0.85f), start, end, strokeWidth = 1.8f)
     }
 
-    // ——— метки высоты справа: ось и риски
-    val axisX = w - rightReserve * 0.55f
-    val topY = project(0f, 0f, heightVis).y
-    val bottomY = project(0f, 0f, 0f).y
+    // ——— шкала высоты справа
+    val axisX = w - w * 0.045f
+    val axisTop = h * 0.16f
+    val axisBottom = h * 0.88f
+    drawLine(cyan.copy(alpha = 0.30f), Offset(axisX, axisTop), Offset(axisX, axisBottom), strokeWidth = 1.2f)
+    repeat(11) { index ->
+        val y = axisBottom - (axisBottom - axisTop) * index / 10f
+        val len = if (index % 5 == 0) w * 0.016f else w * 0.009f
+        drawLine(
+            color = cyan.copy(alpha = if (index % 5 == 0) 0.65f else 0.35f),
+            start = Offset(axisX - len, y),
+            end = Offset(axisX + len, y),
+            strokeWidth = 1.2f,
+        )
+    }
+    val levelY = axisBottom - (axisBottom - axisTop) * level.coerceIn(0f, 1f)
     drawLine(
-        color = Color(0xFF3A4750),
-        start = Offset(axisX, topY),
-        end = Offset(axisX, bottomY),
-        strokeWidth = 2f,
+        color = Color(0xFFE8F2FC),
+        start = Offset(axisX - w * 0.045f, levelY),
+        end = Offset(axisX + w * 0.02f, levelY),
+        strokeWidth = 2.2f,
     )
-    listOf(1f, 0.73f).forEach { fraction ->
-        val y = bottomY - (bottomY - topY) * fraction
-        drawLine(
-            color = Color(0xFF5A6B77),
-            start = Offset(axisX - w * 0.02f, y),
-            end = Offset(axisX + w * 0.02f, y),
-            strokeWidth = 1.6f,
-        )
+
+    val labelStyle = TextStyle(color = Color(0xFF7A8CA2), fontSize = if (compact) 7.sp else 9.sp)
+    val levelStyle = TextStyle(color = Color(0xFFE8F2FC), fontSize = if (compact) 7.sp else 9.sp)
+    val topLabel = measurer.measure(AnnotatedString("3,4 м"), labelStyle)
+    drawText(topLabel, topLeft = Offset(axisX - w * 0.30f, axisTop - topLabel.size.height / 2f))
+    val levelLabelText = String.format("%.2f м", levelMeters).replace('.', ',')
+    val levelLabel = measurer.measure(AnnotatedString(levelLabelText), levelStyle)
+    drawText(levelLabel, topLeft = Offset(axisX - w * 0.32f, levelY - levelLabel.size.height / 2f))
+
+    // ——— блик, пробегающий по материалу в паузе
+    if (level > 0.02f && sweep > 0f && sweep < 1f) {
+        val bandW = w * 0.10f
+        val startX = -bandW + sweep * (w + bandW * 2f)
+        val topPath = pathOf(OUTLINE.map { (x, y) -> project(x, y, fillHeight) })
+        clipPath(topPath) {
+            drawLine(
+                color = Color.White.copy(alpha = 0.22f),
+                start = Offset(startX, 0f),
+                end = Offset(startX + bandW * 0.5f, h),
+                strokeWidth = bandW,
+            )
+        }
     }
 
     // ——— уголки кадра
-    val corner = Color(0xFF2B3A44)
-    val len = minOf(w, h) * 0.04f
+    val corner = cyan.copy(alpha = 0.45f)
+    val len = minOf(w, h) * 0.045f
     fun cornerMarks(x: Float, y: Float, dx: Float, dy: Float) {
-        drawLine(corner, Offset(x, y), Offset(x + dx * len, y), strokeWidth = 2f)
-        drawLine(corner, Offset(x, y), Offset(x, y + dy * len), strokeWidth = 2f)
+        drawLine(corner, Offset(x, y), Offset(x + dx * len, y), strokeWidth = 1.5f)
+        drawLine(corner, Offset(x, y), Offset(x, y + dy * len), strokeWidth = 1.5f)
     }
     cornerMarks(0f, 0f, 1f, 1f)
     cornerMarks(w, 0f, -1f, 1f)

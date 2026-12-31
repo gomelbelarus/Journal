@@ -74,7 +74,8 @@ object ShiftReportGenerator {
     private const val DIR_BLOCK_W = 176f
     private const val DIR_FLAG_W = 94f
     private const val DIR_FLAG_H = 63f
-    private const val APP_URL = "https://github.com/gomelbelarus/Journal"
+    // Ссылка, зашитая в QR-код на PNG-отчёте: страница приложения на GitHub
+    internal const val APP_URL = "https://github.com/gomelbelarus/Journal"
 
     internal val REPORT_SECTIONS = listOf(
         "export" to "ОТГРУЗКА НА ЭКСПОРТ",

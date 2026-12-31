@@ -72,7 +72,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -180,12 +184,25 @@ fun SectionRecordsScreen(
     var query by remember { mutableStateOf("") }
     // Записи без единиц транспорта (продукт в том же транспорте) показываем ниже карточек с вагонами
     val shownItems = remember(items) { ExportDisplay.sortForDisplay(meta.key, items) }
-    val visibleItems = remember(shownItems, query) {
+    // Ручной порядок карточек с текстовой записью: зажал пальцем и потянул вверх/вниз
+    val listState = rememberLazyListState()
+    var orderIds by remember(meta.key, shownItems) {
+        mutableStateOf(store.applySavedOrder(meta.key, shownItems).map { it.id })
+    }
+    // перетаскивание доступно только для текстовых записей и когда список не отфильтрован
+    val reorderEnabled = meta.screen == AppScreen.OtherTransfers && query.isBlank()
+    var draggingId by remember { mutableStateOf<Long?>(null) }
+    var dragOffset by remember { mutableStateOf(0f) }
+    val orderedItems = remember(orderIds, shownItems) {
+        val byId = shownItems.associateBy { it.id }
+        orderIds.mapNotNull { byId[it] } + shownItems.filter { it.id !in orderIds }
+    }
+    val visibleItems = remember(orderedItems, query) {
         val needle = query.trim().lowercase()
         if (needle.isEmpty()) {
-            shownItems
+            orderedItems
         } else {
-            shownItems.filter { rec ->
+            orderedItems.filter { rec ->
                 rec.title.lowercase().contains(needle) ||
                     rec.note.lowercase().contains(needle) ||
                     ExportDisplay.displayTitle(meta.key, rec.title).lowercase().contains(needle)
@@ -472,16 +489,26 @@ fun SectionRecordsScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (items.isEmpty()) {
-                                "Автоочистка записей через 12 ч"
-                            } else {
-                                "Записей: ${items.size} · автоочистка через 12 ч"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Start,
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (items.isEmpty()) {
+                                    "Автоочистка записей через 12 ч"
+                                } else {
+                                    "Записей: ${items.size} · автоочистка через 12 ч"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Start,
+                            )
+                            if (meta.screen == AppScreen.OtherTransfers && items.size > 1) {
+                                Text(
+                                    text = "Зажмите карточку и потяните — порядок",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                    textAlign = TextAlign.Start,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -541,6 +568,7 @@ fun SectionRecordsScreen(
                     )
                 } else {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
@@ -561,6 +589,9 @@ fun SectionRecordsScreen(
                             }
                         }
                         items(visibleItems, key = { it.id }) { record ->
+                            val canDrag = reorderEnabled &&
+                                record.payloadJson.isBlank() &&
+                                visibleItems.size > 1
                             SwipeableRecordCard(
                                 record = record,
                                 percentLabel = if (isPotashCalcCard(record)) potashPercentLabel else null,
@@ -572,7 +603,61 @@ fun SectionRecordsScreen(
                                     editingRecord = record
                                 },
                                 onDelete = { removeWithUndo(record) },
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier
+                                    .zIndex(if (draggingId == record.id) 1f else 0f)
+                                    .graphicsLayer {
+                                        translationY = if (draggingId == record.id) dragOffset else 0f
+                                    }
+                                    .then(
+                                        if (canDrag) {
+                                            Modifier.pointerInput(record.id) {
+                                                detectDragGesturesAfterLongPress(
+                                                    onDragStart = {
+                                                        haptics.threshold()
+                                                        draggingId = record.id
+                                                        dragOffset = 0f
+                                                    },
+                                                    onDrag = { change, amount ->
+                                                        change.consume()
+                                                        dragOffset += amount.y
+                                                        val info = listState.layoutInfo
+                                                        val current = info.visibleItemsInfo.firstOrNull {
+                                                            it.key == record.id
+                                                        } ?: return@detectDragGesturesAfterLongPress
+                                                        val draggedCenter = current.offset + dragOffset + current.size / 2f
+                                                        val target = info.visibleItemsInfo.firstOrNull { item ->
+                                                            item.key != record.id &&
+                                                                draggedCenter >= item.offset &&
+                                                                draggedCenter <= item.offset + item.size
+                                                        } ?: return@detectDragGesturesAfterLongPress
+                                                        val from = orderIds.indexOf(record.id)
+                                                        val to = orderIds.indexOf(target.key as? Long ?: -1L)
+                                                        if (from >= 0 && to >= 0 && from != to) {
+                                                            orderIds = orderIds.toMutableList().also {
+                                                                it.add(to, it.removeAt(from))
+                                                            }
+                                                            // сдвиг компенсируем, чтобы карточка не «прыгала» под пальцем
+                                                            dragOffset -= (target.offset - current.offset)
+                                                            haptics.tap()
+                                                        }
+                                                    },
+                                                    onDragEnd = {
+                                                        draggingId = null
+                                                        dragOffset = 0f
+                                                        store.saveOrder(meta.key, orderIds)
+                                                        haptics.confirm()
+                                                    },
+                                                    onDragCancel = {
+                                                        draggingId = null
+                                                        dragOffset = 0f
+                                                    },
+                                                )
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .then(if (draggingId == record.id) Modifier else Modifier.animateItem()),
                             )
                         }
                     }

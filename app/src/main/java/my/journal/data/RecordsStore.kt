@@ -48,6 +48,29 @@ class RecordsStore(context: Context) {
     fun recordsFor(sectionKey: String): List<JournalRecord> =
         _records.filter { it.sectionKey == sectionKey }
 
+    /**
+     * Ручной порядок карточек раздела: список id, который пользователь выставил
+     * перетаскиванием. Хранится по разделам, чтобы порядок в «Прочих перемещениях»
+     * не влиял на остальные экраны.
+     */
+    fun savedOrder(sectionKey: String): List<Long> =
+        prefs.getString(KEY_ORDER_PREFIX + sectionKey, null)
+            ?.split(',')
+            ?.mapNotNull { it.trim().toLongOrNull() }
+            ?: emptyList()
+
+    fun saveOrder(sectionKey: String, ids: List<Long>) {
+        prefs.edit().putString(KEY_ORDER_PREFIX + sectionKey, ids.joinToString(",")).apply()
+    }
+
+    /** Раскладывает записи по сохранённому порядку; новые и чужие id уходят в конец. */
+    fun applySavedOrder(sectionKey: String, records: List<JournalRecord>): List<JournalRecord> {
+        val saved = savedOrder(sectionKey)
+        if (saved.isEmpty()) return records
+        val rank = saved.withIndex().associate { it.value to it.index }
+        return records.sortedBy { rank[it.id] ?: (saved.size + records.indexOf(it)) }
+    }
+
     fun add(
         sectionKey: String,
         title: String,
@@ -514,6 +537,7 @@ class RecordsStore(context: Context) {
         private const val KEY_RECORDS = "records_json"
         private const val KEY_ARCHIVE = "archive_json"
         private const val KEY_NEXT_ID = "next_id"
+        private const val KEY_ORDER_PREFIX = "order_"
         const val SHIFT_SNAPSHOT_KEY = "shift_snapshot"
         private const val MAX_ARCHIVE_ITEMS = 500
         private val LEGACY_CALC_NOTE_REGEX = Regex(

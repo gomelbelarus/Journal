@@ -39,7 +39,7 @@ android {
         applicationId = "my.journal"
         minSdk = 31
         targetSdk = 35
-        versionCode = 6
+        versionCode = 4
         versionName = "1.4"
 
         resourceConfigurations += listOf("ru")

@@ -93,7 +93,11 @@ import my.journal.model.sectionTitleForKey
 import my.journal.report.ShiftReportGenerator
 import my.journal.ui.components.AnimatedDialog
 import my.journal.ui.components.AutoScaledText
+import my.journal.model.PotashFill
 import my.journal.ui.components.DocumentViewerDialog
+import my.journal.ui.components.PotashFillDialog
+import my.journal.ui.components.computePotashSummary
+import my.journal.ui.components.isPotashCalcCard
 import my.journal.ui.components.TransportPartBracket
 import my.journal.ui.components.rememberHaptics
 import my.journal.ui.theme.LocalUiScale
@@ -127,6 +131,9 @@ fun ArchiveScreen(
     var viewerDocument by remember { mutableStateOf<String?>(null) }
     // Подпись под фото при отправке: дата · смена и строки карточки
     var viewerCaption by remember { mutableStateOf<DocumentCaption.Text?>(null) }
+    // Карточка склада калия: мини-диалог и 3D-окно заполняемости
+    var potashMini by remember { mutableStateOf<PotashArchiveEntry?>(null) }
+    var potashFill by remember { mutableStateOf<PotashArchiveEntry?>(null) }
 
     val items = store.archive
 
@@ -600,7 +607,17 @@ fun ArchiveScreen(
                                                     expanded = expandedRecordId == rec.id,
                                                     onToggle = {
                                                         haptics.tap()
-                                                        expandedRecordId = if (expandedRecordId == rec.id) null else rec.id
+                                                        if (isPotashCalcCard(rec)) {
+                                                            // Склад калия: сначала мини-диалог с «ЗАПОЛНЯЕМОСТЬЮ»
+                                                            val closing = computePotashSummary(sectionRecords).total.closing
+                                                            potashMini = PotashArchiveEntry(
+                                                                recordId = rec.id,
+                                                                percentLabel = PotashFill.percentLabel(closing),
+                                                                tonnesLabel = PotashFill.tonnesLabel(closing),
+                                                            )
+                                                        } else {
+                                                            expandedRecordId = if (expandedRecordId == rec.id) null else rec.id
+                                                        }
                                                     },
                                                     onOpenDocument = { name, cardTitle, cardNote ->
                                                         haptics.tap()
@@ -674,6 +691,39 @@ fun ArchiveScreen(
         }
     }
 
+
+    // Мини-диалог карточки склада калия: переход к 3D-рендеру или раскрытие записи
+    potashMini?.let { entry ->
+        PotashArchiveMiniDialog(
+            percentLabel = entry.percentLabel,
+            tonnesLabel = entry.tonnesLabel,
+            onFill = {
+                haptics.tap()
+                potashMini = null
+                potashFill = entry
+            },
+            onExpand = {
+                haptics.tap()
+                expandedRecordId = entry.recordId
+                potashMini = null
+            },
+            onDismiss = {
+                haptics.tap()
+                potashMini = null
+            },
+        )
+    }
+
+    potashFill?.let { entry ->
+        PotashFillDialog(
+            percentLabel = entry.percentLabel,
+            tonnesLabel = entry.tonnesLabel,
+            onDismiss = {
+                haptics.tap()
+                potashFill = null
+            },
+        )
+    }
 
     // Просмотр фотографии документа, прикреплённого к записи журнала
     val openDocument = viewerDocument
@@ -1042,6 +1092,124 @@ private fun ArchivePreviewRecord(
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Данные карточки склада калия для мини-диалога и 3D-окна. */
+private data class PotashArchiveEntry(
+    val recordId: Long,
+    val percentLabel: String,
+    val tonnesLabel: String,
+)
+
+/**
+ * Мини-диалог карточки склада хлористого калия: показывает заполняемость на конец смены
+ * и ведёт к 3D-рендеру, не раскрывая карточку целиком.
+ */
+@Composable
+private fun PotashArchiveMiniDialog(
+    percentLabel: String,
+    tonnesLabel: String,
+    onFill: () -> Unit,
+    onExpand: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val s = LocalUiScale.current
+    AnimatedDialog(onDismissRequest = onDismiss) { dismiss ->
+        Surface(
+            shape = RoundedCornerShape(s.dp(24f)),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 380.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(s.dp(18f)),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_warehouse),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(s.dp(26f)),
+                )
+                AutoScaledText(
+                    text = "ЗАПОЛНЯЕМОСТЬ ЧАШИ",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                AutoScaledText(
+                    text = percentLabel,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    minFontSize = 14.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "на конец смены · в чаше $tonnesLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(s.dp(10f)),
+                ) {
+                    OutlinedButton(
+                        onClick = onExpand,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = s.dp(46f)),
+                        shape = RoundedCornerShape(s.dp(16f)),
+                        contentPadding = PaddingValues(horizontal = s.dp(8f), vertical = s.dp(6f)),
+                    ) {
+                        AutoScaledText(
+                            text = "РАСКРЫТЬ",
+                            style = MaterialTheme.typography.labelLarge,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Button(
+                        onClick = onFill,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = s.dp(46f)),
+                        shape = RoundedCornerShape(s.dp(16f)),
+                        contentPadding = PaddingValues(horizontal = s.dp(8f), vertical = s.dp(6f)),
+                    ) {
+                        AutoScaledText(
+                            text = "3D-РЕНДЕР",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                AutoScaledText(
+                    text = "ЗАКРЫТЬ",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { dismiss() }
+                        .padding(vertical = s.dp(6f)),
                 )
             }
         }

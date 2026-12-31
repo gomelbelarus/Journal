@@ -18,6 +18,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -902,6 +903,13 @@ private fun AnalyticsCardView(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(s.dp(7f)),
                 ) {
+                    if (card.spark.size >= 2) {
+                        FillSparkline(
+                            points = card.spark,
+                            accent = Color(card.accent),
+                            caption = card.sparkCaption,
+                        )
+                    }
                     card.rows.forEachIndexed { index, row ->
                         AnalyticsRowView(
                             row = row,
@@ -913,6 +921,100 @@ private fun AnalyticsCardView(
                 }
             }
         }
+    }
+}
+
+/**
+ * Мини-график заполняемости чаши по сменам периода: линия с заливкой под ней,
+ * точки смен и подпись с общей динамикой в п.п. Масштаб по вертикали — 0…100 %.
+ */
+@Composable
+private fun FillSparkline(
+    points: List<Float>,
+    accent: Color,
+    caption: String,
+) {
+    val s = LocalUiScale.current
+    val cs = MaterialTheme.colorScheme
+    val reveal = remember(points) { Animatable(0f) }
+    LaunchedEffect(points) {
+        reveal.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+    }
+    val height = s.dp(if (s.isCompactHeight) 44f else 56f)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(s.dp(3f)),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(RoundedCornerShape(s.dp(10f)))
+                .background(cs.surfaceContainerHighest.copy(alpha = 0.45f))
+                .padding(horizontal = s.dp(6f), vertical = s.dp(5f)),
+        ) {
+            if (points.size < 2) return@Canvas
+            val stepX = size.width / (points.size - 1).toFloat()
+            val usableH = size.height
+            fun pointAt(i: Int): Offset {
+                val value = points[i].coerceIn(0f, 100f) / 100f
+                return Offset(i * stepX, usableH - usableH * value * reveal.value)
+            }
+
+            // Сетка 50 % — чтобы высота читалась без подписей
+            drawLine(
+                color = cs.outlineVariant.copy(alpha = 0.35f),
+                start = Offset(0f, usableH * 0.5f),
+                end = Offset(size.width, usableH * 0.5f),
+                strokeWidth = 1f,
+            )
+
+            val path = androidx.compose.ui.graphics.Path()
+            val fillPath = androidx.compose.ui.graphics.Path()
+            val first = pointAt(0)
+            path.moveTo(first.x, first.y)
+            fillPath.moveTo(first.x, usableH)
+            fillPath.lineTo(first.x, first.y)
+            for (i in 1 until points.size) {
+                val p = pointAt(i)
+                path.lineTo(p.x, p.y)
+                fillPath.lineTo(p.x, p.y)
+            }
+            fillPath.lineTo(size.width, usableH)
+            fillPath.close()
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(accent.copy(alpha = 0.38f), accent.copy(alpha = 0.02f)),
+                    startY = 0f,
+                    endY = usableH,
+                ),
+            )
+            drawPath(
+                path = path,
+                color = accent,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f),
+            )
+            points.indices.forEach { i ->
+                val p = pointAt(i)
+                val last = i == points.lastIndex
+                drawCircle(
+                    color = if (last) accent else accent.copy(alpha = 0.55f),
+                    radius = if (last) 3.6f else 2.2f,
+                    center = p,
+                )
+            }
+        }
+        AutoScaledText(
+            text = caption,
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            maxLines = 1,
+            minFontSize = 7.sp,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

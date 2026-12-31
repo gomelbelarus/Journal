@@ -67,6 +67,10 @@ data class AnalyticsCard(
     val subtitle: String,
     val rows: List<AnalyticsRow>,
     val accent: Long,
+    /** Значения для мини-графика (0…100): заполняемость чаши по сменам периода. */
+    val spark: List<Float> = emptyList(),
+    /** Подпись под мини-графиком. */
+    val sparkCaption: String = "",
 )
 
 /** Показатель сводки: подпись, значение, доля полосы и исходные записи для раскрытия. */
@@ -91,6 +95,8 @@ data class ShiftBrief(
     val chips: List<String>,
     val cards: List<AnalyticsCard>,
     val timestampMs: Long,
+    /** Заполняемость чаши склада калия на конец смены, 0…100 (null — если калия не было). */
+    val potashFillPercent: Double? = null,
 )
 
 /** Итоги периода и список смен с подробностями. */
@@ -181,6 +187,7 @@ object ShiftAnalytics {
                 chips = chips,
                 cards = acc.cards(filter),
                 timestampMs = entry.createdAtMs,
+                potashFillPercent = acc.potashFillPercent(),
             )
         }.let { list ->
             when (sort) {
@@ -199,13 +206,23 @@ object ShiftAnalytics {
             ShiftReportGenerator.archiveRawRecords(entry).forEach { total.add(it, dateLabel, shiftTitle) }
         }
 
+        // История заполняемости: смены по возрастанию времени, только те, где был калий
+        val fillHistory = shifts
+            .sortedBy { it.timestampMs }
+            .mapNotNull { it.potashFillPercent }
+        val deltaPp = if (fillHistory.size >= 2) {
+            fillHistory.last() - fillHistory[fillHistory.size - 2]
+        } else {
+            null
+        }
+
         return AnalyticsData(
             periodLabel = periodLabel(period, nowMs),
             shiftCount = periodShifts.size,
             recordCount = total.records,
             documentCount = total.documents,
             metrics = total.metrics(),
-            cards = total.cards(filter),
+            cards = total.cards(filter, fillHistory, deltaPp),
             shifts = shifts,
         )
     }
@@ -413,12 +430,21 @@ object ShiftAnalytics {
         }
 
         /** Метки разделов, которые были в смене: для мини-плашек в карточке. */
+        /** Заполняемость чаши на конец смены по записям склада калия. */
+        fun potashFillPercent(): Double? =
+            if (potashRecords.isEmpty()) null
+            else PotashFill.cappedPercent(computePotashSummary(potashRecords).total.closing)
+
         fun chips(): List<String> = buildList {
             if (exportTonnes > 0) add("ЭКСПОРТ")
             if (rbTonnes > 0) add("ПО РБ")
             if (packingTonnes > 0) add("ФАСОВКА")
             if (tareByMarking.isNotEmpty()) add("ТАРА")
-            if (potashByName.isNotEmpty()) add("КАЛИЙ")
+            if (potashByName.isNotEmpty()) {
+                add("КАЛИЙ")
+                // Заполняемость чаши прямо в чипах смены
+                potashFillPercent()?.let { add("ЧАША ${kotlin.math.round(it).toInt()}%") }
+            }
         }
 
         /** Сводка периода: показатели с долями полос. */
@@ -473,7 +499,11 @@ object ShiftAnalytics {
         }
 
         /** Карточки статистики с учётом выбранного фильтра. */
-        fun cards(filter: AnalyticsFilter): List<AnalyticsCard> = buildList {
+        fun cards(
+            filter: AnalyticsFilter,
+            fillHistory: List<Double> = emptyList(),
+            deltaPp: Double? = null,
+        ): List<AnalyticsCard> = buildList {
             if (filter == AnalyticsFilter.ALL || filter == AnalyticsFilter.EXPORT) {
                 add(card("export_products", "Отгрузка на экспорт", "по маркам продукции", ACCENT_PRODUCTS, productRows()))
                 add(card("export_directions", "Направления экспорта", "тонны по странам", ACCENT_DIRECTIONS, pairRows(directions)))
@@ -509,7 +539,7 @@ object ShiftAnalytics {
                             records = b.records.newestFirst(),
                         )
                     }
-                val fillRow = potashFillRow()
+                val fillRow = potashFillRow(deltaPp)
                 val potashRows = if (fillRow != null) listOf(fillRow) + rows else rows
                 add(
                     card(
@@ -518,23 +548,50 @@ object ShiftAnalytics {
                         if (fillRow != null) "заполняемость чаши, приход и расход" else "приход и расход по наименованиям",
                         ACCENT_POTASH,
                         potashRows,
-                    )
+                    ).let { base ->
+                        if (fillHistory.size >= 2) {
+                            base.copy(
+                                spark = fillHistory.map { it.toFloat() },
+                                sparkCaption = sparkCaption(fillHistory, deltaPp),
+                            )
+                        } else {
+                            base
+                        }
+                    }
                 )
             }
         }.filter { it.rows.isNotEmpty() }
 
         /** «Заполняемость чаши» — первая строка карточки склада, с полосой 0…100 %. */
-        private fun potashFillRow(): AnalyticsRow? {
+        private fun potashFillRow(deltaPp: Double?): AnalyticsRow? {
             if (potashRecords.isEmpty()) return null
             val closing = computePotashSummary(potashRecords).total.closing
             val percent = PotashFill.cappedPercent(closing)
             return AnalyticsRow(
                 label = "Заполняемость чаши",
                 value = PotashFill.percentLabel(closing),
-                detail = "в чаше ${PotashFill.tonnesLabel(closing)} · записей: ${potashRecords.size}",
+                detail = buildString {
+                    append("в чаше ${PotashFill.tonnesLabel(closing)}")
+                    if (deltaPp != null) append(" · ${deltaLabel(deltaPp)}")
+                    append(" · записей: ${potashRecords.size}")
+                },
                 progress = (percent / 100.0).toFloat().coerceIn(0f, 1f),
                 records = potashFillDetails.newestFirst(),
             )
+        }
+
+        /** «+2,4 п.п. к прошлой смене» / «−1,8 п.п. …». */
+        private fun deltaLabel(delta: Double): String {
+            val sign = if (delta >= 0.0) "+" else "−"
+            val value = String.format(Locale.US, "%.1f", kotlin.math.abs(delta)).replace('.', ',')
+            return "$sign$value п.п. к прошлой смене"
+        }
+
+        /** Подпись под мини-графиком: сколько смен и общая динамика. */
+        private fun sparkCaption(history: List<Double>, delta: Double?): String {
+            val head = if (history.size == 1) "1 смена" else "${history.size} смен"
+            val tail = delta?.let { deltaLabel(it) } ?: "динамика"
+            return "заполняемость по сменам · $head · $tail"
         }
 
         private fun card(

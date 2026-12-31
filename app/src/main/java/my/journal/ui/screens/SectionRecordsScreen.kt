@@ -1021,7 +1021,7 @@ private fun SwipeableRecordCard(
         },
     ) {
         val isCalcCard = isPotashCalcCard(record)
-        val cardHeight = if (isCalcCard) (if (percentLabel != null) 126f else 98f) else 74f
+        val cardHeight = if (isCalcCard) (if (percentLabel != null) 126f else 98f) else 86f
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1095,15 +1095,20 @@ private fun SwipeableRecordCard(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                AutoScaledText(
+                // Один кегль на все карточки: длинный текст переносится и обрезается,
+                // а не мельчает — карточки выглядят одинаково
+                Text(
                     text = shownTitle,
                     style = if (isCalcCard) {
                         MaterialTheme.typography.titleMedium.copy(
-                            fontSize = (18f * s.font).sp,
-                            lineHeight = (22f * s.font).sp,
+                            fontSize = (17f * s.font).sp,
+                            lineHeight = (21f * s.font).sp,
                         )
                     } else {
-                        MaterialTheme.typography.titleMedium
+                        MaterialTheme.typography.titleSmall.copy(
+                            fontSize = (15f * s.font).sp,
+                            lineHeight = (19f * s.font).sp,
+                        )
                     },
                     fontWeight = FontWeight.Bold,
                     color = if (isCalcCard) {
@@ -1112,15 +1117,17 @@ private fun SwipeableRecordCard(
                         MaterialTheme.colorScheme.onSurface
                     },
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    minFontSize = 9.5.sp,
-                    maxSteps = 10,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (shownNote.isNotBlank()) {
-                    AutoScaledText(
+                    Text(
                         text = shownNote,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = (12f * s.font).sp,
+                            lineHeight = (16f * s.font).sp,
+                        ),
                         color = if (isCalcCard) {
                             MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.90f)
                         } else {
@@ -1128,8 +1135,7 @@ private fun SwipeableRecordCard(
                         },
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        minFontSize = 5.5.sp,
-                        maxSteps = 16,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

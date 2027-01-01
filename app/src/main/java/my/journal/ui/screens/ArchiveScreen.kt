@@ -12,17 +12,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
@@ -886,7 +887,6 @@ fun ArchiveScreen(
  *  - кнопки-фильтры: смена А/Б/В/Г, дневная/ночная, раздел журнала.
  * Повторное нажатие на выбранную кнопку снимает фильтр.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ArchiveToolbar(
     sort: ArchiveSort,
@@ -955,82 +955,132 @@ private fun ArchiveToolbar(
             )
         }
 
-        // Смены и день/ночь
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
-            verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
-        ) {
-            ArchiveFiltering.SHIFT_LETTERS.forEach { letter ->
-                ArchiveFilterChip(
-                    label = "СМЕНА $letter",
-                    selected = filters.shiftLetter == letter,
-                    onClick = { onFiltersChange(filters.withShift(letter)) },
-                )
-            }
-            ArchiveFilterChip(
-                label = "ДНЕВНАЯ",
-                selected = filters.dayShift == true,
-                onClick = { onFiltersChange(filters.withDayShift(true)) },
-            )
-            ArchiveFilterChip(
-                label = "НОЧНАЯ",
-                selected = filters.dayShift == false,
-                onClick = { onFiltersChange(filters.withDayShift(false)) },
-            )
-        }
+        // Три ровных ряда без зазоров: смены (4), день/ночь (2), разделы (5).
+        // Кнопки одинаковой ширины в ряду и стыкуются вплотную — и между собой, и между рядами.
+        ArchiveFilterGrid(
+            rows = listOf(
+                ArchiveFiltering.SHIFT_LETTERS.map { letter ->
+                    ArchiveFilterOption(
+                        label = "СМЕНА $letter",
+                        selected = filters.shiftLetter == letter,
+                        next = filters.withShift(letter),
+                    )
+                },
+                listOf(
+                    ArchiveFilterOption(
+                        label = "ДНЕВНАЯ",
+                        selected = filters.dayShift == true,
+                        next = filters.withDayShift(true),
+                    ),
+                    ArchiveFilterOption(
+                        label = "НОЧНАЯ",
+                        selected = filters.dayShift == false,
+                        next = filters.withDayShift(false),
+                    ),
+                ),
+                ArchiveFiltering.SECTIONS.map { (key, label) ->
+                    ArchiveFilterOption(
+                        label = label,
+                        selected = filters.sectionKey == key,
+                        next = filters.withSection(key),
+                    )
+                },
+            ),
+            onSelect = onFiltersChange,
+        )
+    }
+}
 
-        // Разделы журнала
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
-            verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
-        ) {
-            ArchiveFiltering.SECTIONS.forEach { (key, label) ->
-                ArchiveFilterChip(
-                    label = label,
-                    selected = filters.sectionKey == key,
-                    onClick = { onFiltersChange(filters.withSection(key)) },
-                )
+/** Один вариант фильтра: подпись, выбран ли и каким станет состояние по нажатию. */
+private data class ArchiveFilterOption(
+    val label: String,
+    val selected: Boolean,
+    val next: ArchiveFilters,
+)
+
+/**
+ * Сетка фильтров: три ряда, в каждом кнопки одинаковой ширины, стоят вплотную.
+ * Выбранная кнопка подсвечена; повторное нажатие снимает фильтр.
+ */
+@Composable
+private fun ArchiveFilterGrid(
+    rows: List<List<ArchiveFilterOption>>,
+    onSelect: (ArchiveFilters) -> Unit,
+) {
+    val s = LocalUiScale.current
+    val cs = MaterialTheme.colorScheme
+    val line = cs.outlineVariant.copy(alpha = 0.55f)
+    Surface(
+        shape = RoundedCornerShape(s.dp(12f)),
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, line),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            rows.forEachIndexed { rowIndex, row ->
+                if (rowIndex > 0) {
+                    // Разделитель рядов в один пиксель: ряды стыкуются без зазора
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(line),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                ) {
+                    row.forEachIndexed { cellIndex, option ->
+                        if (cellIndex > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .fillMaxHeight()
+                                    .background(line),
+                            )
+                        }
+                        ArchiveFilterCell(
+                            option = option,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            onClick = { onSelect(option.next) },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/** Кнопка-фильтр архива: выбранная подсвечена, повторное нажатие снимает фильтр. */
+/** Кнопка фильтра: занимает всю клетку сетки, поэтому ряды идут без зазоров. */
 @Composable
-private fun ArchiveFilterChip(
-    label: String,
-    selected: Boolean,
+private fun ArchiveFilterCell(
+    option: ArchiveFilterOption,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val s = LocalUiScale.current
     val cs = MaterialTheme.colorScheme
-    Surface(
-        shape = CircleShape,
-        color = if (selected) cs.secondaryContainer else cs.surfaceContainerLow,
-        border = androidx.compose.foundation.BorderStroke(
-            width = 1.dp,
-            color = if (selected) cs.secondary.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.5f),
-        ),
-        modifier = Modifier
-            .heightIn(min = s.dp(32f))
-            .clickable(onClick = onClick),
+    Box(
+        modifier = modifier
+            .background(if (option.selected) cs.secondaryContainer else cs.surfaceContainerLow)
+            .clickable(onClick = onClick)
+            .padding(horizontal = s.dp(3f), vertical = s.dp(7f)),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = s.dp(11f), vertical = s.dp(5f)),
-        ) {
-            AutoScaledText(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
-                maxLines = 1,
-                minFontSize = 7.sp,
-                maxSteps = 6,
-            )
-        }
+        AutoScaledText(
+            text = option.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (option.selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (option.selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            minFontSize = 6.5.sp,
+            maxSteps = 8,
+        )
     }
 }
 

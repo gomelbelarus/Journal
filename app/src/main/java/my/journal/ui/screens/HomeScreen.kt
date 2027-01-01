@@ -509,6 +509,8 @@ private fun ShiftHero(
     val heroText = MaterialTheme.colorScheme.onPrimaryContainer
     val fillPercent = PotashFill.cappedPercent(snapshot.fillTonnes)
     val hasFill = snapshot.fillTonnes > 0.0
+    // 31 декабря — 3 января: на верхней кромке карточки лежит снег
+    val snow = isNewYearWindow()
 
     Surface(
         shape = RoundedCornerShape(s.dp(20f)),
@@ -516,7 +518,7 @@ private fun ShiftHero(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Box {
-        if (isNewYearWindow()) {
+        if (snow) {
             // Сугроб на верхней кромке карточки, как в Telegram
             SnowCap(
                 modifier = Modifier
@@ -526,7 +528,13 @@ private fun ShiftHero(
             )
         }
         Column(
-            modifier = Modifier.padding(s.dp(14f)),
+            // при снеге сверху оставляем место, чтобы сугроб не закрывал первую строку
+            modifier = Modifier.padding(
+                start = s.dp(14f),
+                end = s.dp(14f),
+                top = if (snow) s.dp(21f) else s.dp(14f),
+                bottom = s.dp(14f),
+            ),
             verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
         ) {
             AutoScaledText(

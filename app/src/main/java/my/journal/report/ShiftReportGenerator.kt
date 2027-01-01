@@ -446,10 +446,15 @@ object ShiftReportGenerator {
         val borderColor = Color.parseColor("#D5DCE4")
         val lineRuleColor = Color.parseColor("#C5CFD9")
 
+        // Отчёт набирается тем же встроенным шрифтом, что и интерфейс
+        val reportTypeface = runCatching {
+            androidx.core.content.res.ResourcesCompat.getFont(context, R.font.san_francisco)
+        }.getOrNull() ?: Typeface.DEFAULT
+
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkDark
             textSize = 54f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(reportTypeface, Typeface.BOLD)
         }
         val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = inkMuted
@@ -458,17 +463,17 @@ object ShiftReportGenerator {
         val badgePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accent
             textSize = 24f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(reportTypeface, Typeface.BOLD)
         }
         val sectionTitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accent
             textSize = 24f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(reportTypeface, Typeface.BOLD)
         }
         val rowTitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             textSize = 23f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(reportTypeface, Typeface.BOLD)
         }
         val rowNotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
@@ -479,24 +484,24 @@ object ShiftReportGenerator {
         val potashNotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             textSize = 23f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            typeface = Typeface.create(reportTypeface, Typeface.NORMAL)
         }
         // Заполняемость чаши склада калия — крупно и жирным справа в карточке
         val potashPercentPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             textSize = 30f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = Typeface.create(reportTypeface, Typeface.BOLD)
         }
         // Подпись страны под флагом в блоке направления
         val dirCaptionPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             textSize = 17f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            typeface = Typeface.create(reportTypeface, Typeface.NORMAL)
         }
         val emptyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#8A95A5")
             textSize = 20f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+            typeface = Typeface.create(reportTypeface, Typeface.ITALIC)
         }
         val footerPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#758294")

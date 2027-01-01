@@ -6,6 +6,7 @@ import my.journal.model.Numbers
 import my.journal.model.PotashFill
 import my.journal.model.PotashOptions
 import my.journal.ui.components.computePotashSummary
+import my.journal.ui.components.isPotashCalcCard
 import my.journal.ui.components.parseExportRecord
 import my.journal.ui.components.parsePotashRecord
 
@@ -123,10 +124,18 @@ object JournalAudit {
                 )
             }
 
-    /** Нулевое или нечисловое количество. */
+    /**
+     * Нулевое или нечисловое количество.
+     *
+     * Карточка «РАСЧЁТ СКЛАДА» / «ЗАМЕС» количества движения не содержит по своей природе —
+     * в ней итоговые тонны (первичный остаток, приход, расход, конечный остаток), которые уже
+     * проверяются в [potashBalanceIssues]. Поэтому такие карточки здесь пропускаем: иначе
+     * приложение ругалось «количество пусто» на полностью заполненный склад.
+     */
     private fun quantityIssues(records: List<JournalRecord>): List<AuditIssue> {
         val issues = mutableListOf<AuditIssue>()
         records.forEach { rec ->
+            if (rec.sectionKey == SECTION_POTASH && isPotashCalcCard(rec)) return@forEach
             val raw = when (rec.sectionKey) {
                 SECTION_POTASH -> parsePotashRecord(rec.title, rec.note).quantity
                 "export", SECTION_RB -> parseExportRecord(rec.title, rec.note).quantity

@@ -9,9 +9,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -739,18 +741,20 @@ fun PotashCalculatorDialog(
                             .padding(horizontal = s.dp(12f), vertical = s.dp(10f)),
                         verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
                     ) {
-                        // Основные 4 показателя итогового расчёта в тоннах
+                        // Основные 4 показателя итогового расчёта в тоннах: все плитки одного размера
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
                             horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
                         ) {
-                            CalcMetricTile("первичный остаток", "${formatTonnes(summary.total.opening)} т", Modifier.weight(1f))
-                            CalcMetricTile("приход", "${formatTonnes(summary.total.incoming)} т", Modifier.weight(1f))
-                            CalcMetricTile("расход", "${formatTonnes(summary.total.outgoing)} т", Modifier.weight(1f))
+                            CalcMetricTile("первичный остаток", "${formatTonnes(summary.total.opening)} т", Modifier.weight(1f).fillMaxHeight())
+                            CalcMetricTile("приход", "${formatTonnes(summary.total.incoming)} т", Modifier.weight(1f).fillMaxHeight())
+                            CalcMetricTile("расход", "${formatTonnes(summary.total.outgoing)} т", Modifier.weight(1f).fillMaxHeight())
                             CalcMetricTile(
                                 label = "конечный остаток",
                                 value = "${formatTonnes(summary.total.closing)} т",
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                                 highlight = true,
                             )
                         }
@@ -884,12 +888,15 @@ private fun CalcMetricTile(
         color = if (highlight) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier,
     ) {
+        // Подпись всегда занимает две строки, значение прижато к низу:
+        // «первичный остаток» и «приход» выглядят одинаково и плитки не разъезжаются по высоте
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight()
                 .padding(horizontal = s.dp(4f), vertical = s.dp(6f)),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
             AutoScaledText(
                 text = label,

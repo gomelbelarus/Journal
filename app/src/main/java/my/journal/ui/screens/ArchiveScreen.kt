@@ -2,6 +2,7 @@ package my.journal.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -11,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,7 +42,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -65,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
@@ -80,6 +83,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import my.journal.R
+import my.journal.analytics.ArchiveFiltering
+import my.journal.analytics.ArchiveFilters
+import my.journal.analytics.ArchiveSort
 import my.journal.data.JournalRecord
 import my.journal.data.DocumentCaption
 import my.journal.data.DocumentStore
@@ -134,10 +140,15 @@ fun ArchiveScreen(
     var viewerCaption by remember { mutableStateOf<DocumentCaption.Text?>(null) }
     // Карточка склада калия: мини-диалог и 3D-окно заполняемости
     var potashFill by remember { mutableStateOf<PotashArchiveEntry?>(null) }
-    // Поиск по архиву: дата, смена, заголовки и примечания записей
-    var query by remember { mutableStateOf("") }
+    // Сортировка стрелкой: сначала новые или сначала старые
+    var sort by remember { mutableStateOf(ArchiveSort.NEWEST_FIRST) }
+    // Кнопки-фильтры: смена А/Б/В/Г, дневная/ночная, раздел журнала
+    var filters by remember { mutableStateOf(ArchiveFilters()) }
 
     val items = store.archive
+    val visibleItems = remember(items, filters, sort) {
+        ArchiveFiltering.apply(items, filters, sort)
+    }
 
     Scaffold(
         modifier = modifier
@@ -272,46 +283,39 @@ fun ArchiveScreen(
                     verticalArrangement = Arrangement.spacedBy(s.dp(10f)),
                 ) {
                     item {
-                        OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = s.dp(18f), vertical = s.dp(6f)),
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    shape = RoundedCornerShape(16.dp),
-                    placeholder = {
-                        Text(
-                            text = "Поиск по архиву",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ArchiveToolbar(
+                            sort = sort,
+                            onSortToggle = {
+                                haptics.toggle(true)
+                                sort = if (sort == ArchiveSort.NEWEST_FIRST) {
+                                    ArchiveSort.OLDEST_FIRST
+                                } else {
+                                    ArchiveSort.NEWEST_FIRST
+                                }
+                            },
+                            filters = filters,
+                            onFiltersChange = { next ->
+                                haptics.tap()
+                                filters = next
+                            },
+                            shown = visibleItems.size,
+                            total = items.size,
                         )
-                    },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { haptics.tap(); query = "" }) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_close),
-                                    contentDescription = "Очистить",
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                    }
+                    if (visibleItems.isEmpty()) {
+                        item {
+                            Text(
+                                text = "По выбранным фильтрам журналов нет. Нажмите на кнопку фильтра ещё раз, чтобы его снять.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = s.dp(8f), vertical = s.dp(24f)),
+                            )
                         }
-                    } else {
-                        null
-                    },
-                        )
                     }
-                    item {
-                        Text(
-                            text = "Журналов в архиве: ${items.size}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = s.dp(4f)),
-                        )
-                    }
-                    items(items = items, key = { it.id }) { record ->
+                    items(items = visibleItems, key = { it.id }) { record ->
                         val dismissState = rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
                                 if (value == SwipeToDismissBoxValue.StartToEnd ||
@@ -393,7 +397,6 @@ fun ArchiveScreen(
                             },
                         ) {
                             ArchiveRecordCard(
-                                query = query,
                                 record = record,
                                 dateLabel = dateText,
                                 shiftLabel = shiftName,
@@ -550,16 +553,7 @@ fun ArchiveScreen(
                                         section.records.firstOrNull()?.sectionKey,
                                         section.records,
                                     )
-                                    // Поиск: оставляем только совпавшие записи раздела
-                                    val needle = query.trim().lowercase()
-                                    val sectionRecords = if (needle.isEmpty()) {
-                                        sortedRecords
-                                    } else {
-                                        sortedRecords.filter { rec ->
-                                            rec.title.lowercase().contains(needle) ||
-                                                rec.note.lowercase().contains(needle)
-                                        }
-                                    }
+                                    val sectionRecords = sortedRecords
                                     val sectionLines = section.lines
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
@@ -886,10 +880,163 @@ fun ArchiveScreen(
     }
 }
 
+/**
+ * Панель архива вместо поисковой строки:
+ *  - кнопка-стрелка сортировки («СНАЧАЛА НОВЫЕ» ⇄ «СНАЧАЛА СТАРЫЕ») — стрелка переворачивается;
+ *  - кнопки-фильтры: смена А/Б/В/Г, дневная/ночная, раздел журнала.
+ * Повторное нажатие на выбранную кнопку снимает фильтр.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ArchiveToolbar(
+    sort: ArchiveSort,
+    onSortToggle: () -> Unit,
+    filters: ArchiveFilters,
+    onFiltersChange: (ArchiveFilters) -> Unit,
+    shown: Int,
+    total: Int,
+) {
+    val s = LocalUiScale.current
+    val cs = MaterialTheme.colorScheme
+    // Стрелка переворачивается при смене порядка
+    val arrowTurn by animateFloatAsState(
+        targetValue = if (sort == ArchiveSort.NEWEST_FIRST) 180f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "arch_sort_arrow",
+    )
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(s.dp(7f)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(s.dp(14f)),
+                color = cs.surfaceContainerHigh,
+                modifier = Modifier
+                    .heightIn(min = s.dp(38f))
+                    .clip(RoundedCornerShape(s.dp(14f)))
+                    .clickable(onClick = onSortToggle),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = s.dp(12f), vertical = s.dp(7f)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(s.dp(7f)),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_sort_arrow),
+                        contentDescription = "Порядок журналов",
+                        tint = cs.primary,
+                        modifier = Modifier
+                            .size(s.dp(18f))
+                            .rotate(arrowTurn),
+                    )
+                    AutoScaledText(
+                        text = sort.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        minFontSize = 7.sp,
+                        maxSteps = 6,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = if (shown == total) "Журналов: $total" else "Показано $shown из $total",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            )
+        }
+
+        // Смены и день/ночь
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
+        ) {
+            ArchiveFiltering.SHIFT_LETTERS.forEach { letter ->
+                ArchiveFilterChip(
+                    label = "СМЕНА $letter",
+                    selected = filters.shiftLetter == letter,
+                    onClick = { onFiltersChange(filters.withShift(letter)) },
+                )
+            }
+            ArchiveFilterChip(
+                label = "ДНЕВНАЯ",
+                selected = filters.dayShift == true,
+                onClick = { onFiltersChange(filters.withDayShift(true)) },
+            )
+            ArchiveFilterChip(
+                label = "НОЧНАЯ",
+                selected = filters.dayShift == false,
+                onClick = { onFiltersChange(filters.withDayShift(false)) },
+            )
+        }
+
+        // Разделы журнала
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
+            verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
+        ) {
+            ArchiveFiltering.SECTIONS.forEach { (key, label) ->
+                ArchiveFilterChip(
+                    label = label,
+                    selected = filters.sectionKey == key,
+                    onClick = { onFiltersChange(filters.withSection(key)) },
+                )
+            }
+        }
+    }
+}
+
+/** Кнопка-фильтр архива: выбранная подсвечена, повторное нажатие снимает фильтр. */
+@Composable
+private fun ArchiveFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val s = LocalUiScale.current
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = if (selected) cs.secondaryContainer else cs.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (selected) cs.secondary.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.5f),
+        ),
+        modifier = Modifier
+            .heightIn(min = s.dp(32f))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = s.dp(11f), vertical = s.dp(5f)),
+        ) {
+            AutoScaledText(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) cs.onSecondaryContainer else cs.onSurfaceVariant,
+                maxLines = 1,
+                minFontSize = 7.sp,
+                maxSteps = 6,
+            )
+        }
+    }
+}
+
 @Composable
 private fun ArchiveRecordCard(
     record: JournalRecord,
-    query: String = "",
     dateLabel: String,
     shiftLabel: String,
     onClick: () -> Unit,

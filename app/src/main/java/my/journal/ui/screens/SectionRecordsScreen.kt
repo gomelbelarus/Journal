@@ -512,7 +512,9 @@ fun SectionRecordsScreen(
                     }
                 }
 
-                if (items.size > 2) {
+                // В складе хлористого калия поиск не нужен: там карточки расчёта,
+                // а не список записей. Ищем только там, где записей действительно много.
+                if (items.size > 2 && meta.screen != AppScreen.PotashWarehouse) {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },

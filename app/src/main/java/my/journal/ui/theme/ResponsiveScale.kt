@@ -7,7 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -57,27 +56,28 @@ private fun TextStyle.scaled(factor: Float): TextStyle = copy(
 fun scaledTypography(factor: Float): Typography {
     val f = factor.coerceIn(0.82f, 1.20f)
     val base = Typography()
+    // Все стили — со встроенным шрифтом приложения (в том числе базовые стили Material)
     return Typography(
-        displayLarge = base.displayLarge.scaled(f),
-        displayMedium = base.displayMedium.scaled(f),
-        displaySmall = base.displaySmall.scaled(f),
+        displayLarge = base.displayLarge.scaled(f).withJournalFont(),
+        displayMedium = base.displayMedium.scaled(f).withJournalFont(),
+        displaySmall = base.displaySmall.scaled(f).withJournalFont(),
         headlineLarge = TextStyle(
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = JournalFont,
             fontWeight = FontWeight.Bold,
             fontSize = (30f * f).sp,
             lineHeight = (36f * f).sp,
             letterSpacing = (-0.4).sp,
         ),
         headlineMedium = JournalTypography.headlineMedium.scaled(f),
-        headlineSmall = base.headlineSmall.scaled(f),
+        headlineSmall = base.headlineSmall.scaled(f).withJournalFont(),
         titleLarge = JournalTypography.titleLarge.scaled(f),
         titleMedium = JournalTypography.titleMedium.scaled(f),
-        titleSmall = base.titleSmall.scaled(f),
-        bodyLarge = base.bodyLarge.scaled(f),
+        titleSmall = base.titleSmall.scaled(f).withJournalFont(),
+        bodyLarge = base.bodyLarge.scaled(f).withJournalFont(),
         bodyMedium = JournalTypography.bodyMedium.scaled(f),
         bodySmall = JournalTypography.bodySmall.scaled(f),
         labelLarge = JournalTypography.labelLarge.scaled(f),
-        labelMedium = base.labelMedium.scaled(f),
-        labelSmall = base.labelSmall.scaled(f),
+        labelMedium = base.labelMedium.scaled(f).withJournalFont(),
+        labelSmall = base.labelSmall.scaled(f).withJournalFont(),
     )
 }

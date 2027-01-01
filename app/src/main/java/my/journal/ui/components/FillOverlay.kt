@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
@@ -35,17 +37,20 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
@@ -120,19 +125,38 @@ private fun FillDialogBody(
         }
     }
     val renderLayer = rememberGraphicsLayer()
+    // Размер экрана: окно не может быть больше него ни в портрете, ни в альбоме.
+    // Без этого в ландшафте содержимое вылезало за границы (срезались процент и шкала).
+    val config = LocalConfiguration.current
+    val screenW = config.screenWidthDp.dp
+    val screenH = config.screenHeightDp.dp
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(
-                horizontal = s.dp(if (s.isCompactHeight) 12f else 16f),
-                vertical = s.dp(if (s.isCompactHeight) 6f else 10f),
-            ),
+            .widthIn(max = screenW)
+            .heightIn(max = screenH)
+            .clipToBounds(),
     ) {
-        // ——— шапка: название и закрытие
+        val tight = maxHeight < 300.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = screenW)
+                .heightIn(max = screenH)
+                .clipToBounds()
+                .padding(
+                    horizontal = s.dp(if (tight) 10f else 16f),
+                    vertical = s.dp(if (tight) 4f else 10f),
+                ),
+        ) {
+        // ——— шапка: название, процент и закрытие (процент здесь, чтобы не сжимать «ПОДЕЛИТЬСЯ»)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = s.dp(40f)),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -149,6 +173,30 @@ private fun FillDialogBody(
                     maxLines = 1,
                 )
             }
+            if (percentLabel.isNotBlank()) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF0E1B26),
+                    border = BorderStroke(1.dp, Color(0xFF1C7896)),
+                    modifier = Modifier.widthIn(max = s.dp(96f)),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = s.dp(10f), vertical = s.dp(5f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AutoScaledText(
+                            text = percentLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF3CE2FF),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            minFontSize = 9.sp,
+                            maxSteps = 8,
+                        )
+                    }
+                }
+            }
             IconButton(onClick = onClose) {
                 Icon(
                     painter = painterResource(R.drawable.ic_close),
@@ -158,13 +206,13 @@ private fun FillDialogBody(
             }
         }
 
-        // ——— управление сверху: его не срежет нижняя системная панель
+        // ——— управление сверху: его не срежет нижняя системная панель.
+        // Кнопка занимает всю ширину полосы, поэтому не может выехать за экран.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = s.dp(2f)),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(s.dp(8f)),
         ) {
             FilledTonalButton(
                 onClick = {
@@ -221,29 +269,6 @@ private fun FillDialogBody(
                     textAlign = TextAlign.Center,
                 )
             }
-            if (percentLabel.isNotBlank()) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFF0E1B26),
-                    border = BorderStroke(1.dp, Color(0xFF1C7896)),
-                ) {
-                    Box(
-                        modifier = Modifier.padding(
-                            horizontal = s.dp(12f),
-                            vertical = s.dp(6f),
-                        ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = percentLabel,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF3CE2FF),
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
         }
 
         shareError?.let { message ->
@@ -264,6 +289,7 @@ private fun FillDialogBody(
                 .fillMaxWidth()
                 .weight(1f)
                 .padding(top = s.dp(4f))
+                .clipToBounds()
                 .clip(RoundedCornerShape(s.dp(14f)))
                 .background(Color.Black)
                 .drawWithContent {
@@ -279,6 +305,7 @@ private fun FillDialogBody(
                 modifier = Modifier.fillMaxSize(),
                 phaseOverride = recordPhase,
             )
+        }
         }
     }
 }

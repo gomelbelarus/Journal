@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -91,36 +92,43 @@ fun WarehouseFillRender(
     val captionShown = caption.substring(0, (caption.length * typed).toInt().coerceIn(0, caption.length))
     val levelMeters = level * WALL_HEIGHT
 
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier.clipToBounds()) {
+        // Три режима по высоте: обычный, компактный и совсем низкий (телефон в альбоме)
         val compact = maxHeight < 300.dp
-        Column(modifier = Modifier.fillMaxSize()) {
+        val tiny = maxHeight < 210.dp
+        Column(modifier = Modifier.fillMaxSize().clipToBounds()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 2.dp),
+                    .padding(top = if (tiny) 0.dp else 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     text = "СКЛАД ХЛОРИСТОГО КАЛИЯ",
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = if (compact) 12.sp else 15.sp),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = if (tiny) 10.sp else if (compact) 12.sp else 15.sp,
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFECF4FF),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
-                Text(
-                    text = shiftLine,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 8.sp else 10.sp),
-                    color = Color(0xFF3CE2FF).copy(alpha = 0.85f),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                )
+                if (!tiny) {
+                    Text(
+                        text = shiftLine,
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = if (compact) 8.sp else 10.sp),
+                        color = Color(0xFF3CE2FF).copy(alpha = 0.85f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
             }
 
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .clipToBounds(),
             ) {
                 drawNeonBowl(
                     level = level,
@@ -129,38 +137,52 @@ fun WarehouseFillRender(
                     levelMeters = levelMeters,
                     measurer = measurer,
                     compact = compact,
+                    tiny = tiny,
                 )
             }
 
+            // Подпись снизу: в альбоме — одной строкой, чтобы ничего не срезалось
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 2.dp),
+                    .padding(bottom = if (tiny) 0.dp else 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = "$shownPercent%",
-                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (compact) 26.sp else 38.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFBCCEE4),
-                    maxLines = 1,
-                )
-                Text(
-                    text = captionShown,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 9.sp else 12.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFE2EEFA),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = "($tonnesLabel)",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 9.sp else 11.sp),
-                    color = Color(0xFFECF4FF),
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-                )
+                if (tiny) {
+                    Text(
+                        text = "$shownPercent%  ·  ($tonnesLabel)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 10.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFE2EEFA),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.padding(vertical = 1.dp),
+                    )
+                } else {
+                    Text(
+                        text = "$shownPercent%",
+                        style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (compact) 26.sp else 38.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFBCCEE4),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = captionShown,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 9.sp else 12.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFE2EEFA),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "($tonnesLabel)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = if (compact) 9.sp else 11.sp),
+                        color = Color(0xFFECF4FF),
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                    )
+                }
             }
         }
     }
@@ -207,6 +229,7 @@ private fun DrawScope.drawNeonBowl(
     levelMeters: Float,
     measurer: TextMeasurer,
     compact: Boolean,
+    tiny: Boolean = false,
 ) {
     val w = size.width
     val h = size.height
@@ -380,8 +403,8 @@ private fun DrawScope.drawNeonBowl(
         strokeWidth = 2.2f,
     )
 
-    val labelStyle = TextStyle(color = Color(0xFF7A8CA2), fontSize = if (compact) 8.sp else 10.sp)
-    val levelStyle = TextStyle(color = Color(0xFFE8F2FC), fontSize = if (compact) 8.sp else 10.sp)
+    val labelStyle = TextStyle(color = Color(0xFF7A8CA2), fontSize = if (tiny) 7.sp else if (compact) 8.sp else 10.sp)
+    val levelStyle = TextStyle(color = Color(0xFFE8F2FC), fontSize = if (tiny) 7.sp else if (compact) 8.sp else 10.sp)
     val topLabel = measurer.measure(AnnotatedString("3,4 м"), labelStyle)
     val topLabelAt = Offset(axisX - 6f - topLabel.size.width, axisTop - topLabel.size.height / 2f)
     // подложка, чтобы цифры читались поверх материала

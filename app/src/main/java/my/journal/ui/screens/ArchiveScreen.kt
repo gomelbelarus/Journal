@@ -606,8 +606,12 @@ fun ArchiveScreen(
                                         } else if (sectionLines.isNotEmpty()) {
                                             // Склад хлористого калия: по строке на каждое наименование.
                                             // Тап по блоку открывает мини-диалог с заполняемостью и 3D-рендером.
-                                            val potashEntry = remember(sectionLines, sectionRecords) {
-                                                buildPotashArchiveEntry(sectionRecords, sectionLines)
+                                            val potashEntry = remember(sectionLines, sectionRecords, headerDateShift) {
+                                                buildPotashArchiveEntry(
+                                                    records = sectionRecords,
+                                                    lines = sectionLines,
+                                                    shiftLine = headerDateShift,
+                                                )
                                             }
                                             Surface(
                                                 shape = RoundedCornerShape(s.dp(10f)),
@@ -638,34 +642,47 @@ fun ArchiveScreen(
                                                             color = MaterialTheme.colorScheme.onSurface,
                                                         )
                                                     }
-                                                    // Понятная точка входа в 3D-рендер прямо из архива
-                                                    if (potashEntry != null) {
+                                                    // Кнопка 3D-рендера прямо в карточке архива
+                                                    Surface(
+                                                        shape = RoundedCornerShape(s.dp(12f)),
+                                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(top = s.dp(3f))
+                                                            .clip(RoundedCornerShape(s.dp(12f)))
+                                                            .clickable {
+                                                                haptics.tap()
+                                                                potashFill = potashEntry
+                                                            },
+                                                    ) {
                                                         Row(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(top = 2.dp),
+                                                            modifier = Modifier.padding(
+                                                                horizontal = s.dp(10f),
+                                                                vertical = s.dp(7f),
+                                                            ),
                                                             verticalAlignment = Alignment.CenterVertically,
                                                         ) {
                                                             Icon(
                                                                 painter = painterResource(R.drawable.ic_warehouse),
                                                                 contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.primary,
-                                                                modifier = Modifier.size(s.dp(13f)),
+                                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                modifier = Modifier.size(s.dp(15f)),
                                                             )
-                                                            Spacer(modifier = Modifier.width(s.dp(5f)))
+                                                            Spacer(modifier = Modifier.width(s.dp(6f)))
                                                             AutoScaledText(
                                                                 text = "ЗАПОЛНЯЕМОСТЬ ${potashEntry.percentLabel} · 3D-РЕНДЕР",
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 fontWeight = FontWeight.Bold,
-                                                                color = MaterialTheme.colorScheme.primary,
+                                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                                                 maxLines = 1,
-                                                                minFontSize = 6.5.sp,
+                                                                minFontSize = 7.5.sp,
                                                                 modifier = Modifier.weight(1f),
                                                             )
-                                                            Text(
-                                                                text = "›",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = MaterialTheme.colorScheme.primary,
+                                                            Icon(
+                                                                painter = painterResource(R.drawable.ic_chevron_right),
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                modifier = Modifier.size(s.dp(14f)),
                                                             )
                                                         }
                                                     }
@@ -699,6 +716,7 @@ fun ArchiveScreen(
                                                                 recordId = rec.id,
                                                                 percentLabel = PotashFill.percentLabel(closing),
                                                                 tonnesLabel = PotashFill.tonnesLabel(closing),
+                                                                shiftLine = headerDateShift,
                                                             )
                                                         } else {
                                                             expandedRecordId = if (expandedRecordId == rec.id) null else rec.id
@@ -779,8 +797,8 @@ fun ArchiveScreen(
 
     potashFill?.let { entry ->
         // В архиве рендер относится к смене снимка, а не к текущей
-        val archivedShiftLine = remember(entry.recordId) {
-            (store.archive.firstOrNull { it.id == entry.recordId }
+        val archivedShiftLine = remember(entry.recordId, entry.shiftLine) {
+            entry.shiftLine ?: (store.archive.firstOrNull { it.id == entry.recordId }
                 ?: store.records.firstOrNull { it.id == entry.recordId })
                 ?.let { ShiftReportGenerator.archiveDateShiftLabel(it) }
         }
@@ -1174,6 +1192,7 @@ private data class PotashArchiveEntry(
     val recordId: Long,
     val percentLabel: String,
     val tonnesLabel: String,
+    val shiftLine: String? = null,
 )
 
 /**
@@ -1185,30 +1204,35 @@ private data class PotashArchiveEntry(
 private fun buildPotashArchiveEntry(
     records: List<JournalRecord>,
     lines: List<String>,
-): PotashArchiveEntry? {
+    shiftLine: String? = null,
+): PotashArchiveEntry {
     val fromRecords = records.filter { it.sectionKey == "potash_warehouse" }
     val closing = if (fromRecords.isNotEmpty()) {
         computePotashSummary(fromRecords).total.closing
     } else {
-        linesClosing(lines)
+        potashClosingFromLines(lines)
     }
-    if (closing <= 0.0) return null
+    // Карточка есть всегда, даже если остаток нулевой: иначе из архива не открыть рендер
     return PotashArchiveEntry(
         recordId = -1L,
         percentLabel = PotashFill.percentLabel(closing),
         tonnesLabel = PotashFill.tonnesLabel(closing),
+        shiftLine = shiftLine,
     )
 }
 
-/** Достаёт «конечный остаток: 2 270,4 т» из готовой строки отчёта. */
-private fun linesClosing(lines: List<String>): Double {
-    val regex = Regex("конечный остаток:\\s*([0-9\\s\\u00a0]+(?:[.,][0-9]+)?)")
-    val total = lines.mapNotNull { line ->
-        regex.find(line.lowercase())?.groupValues?.get(1)
-            ?.replace("\\u00a0", "")
-            ?.replace(" ", "")
-            ?.replace(',', '.')
-            ?.toDoubleOrNull()
-    }.sum()
-    return total
+/**
+ * Достаёт «конечный остаток: 2 270,4 т» из готовой строки отчёта.
+ *
+ * Разряды в отчёте разделены неразрывным пробелом (U+00A0), поэтому перед переводом
+ * в число убираем все виды пробелов, а не только обычный.
+ */
+internal fun potashClosingFromLines(lines: List<String>): Double {
+    val regex = Regex("конечный остаток:\\s*([-0-9\\s\\u00A0\\u202F]+(?:[.,][0-9]+)?)")
+    return lines.sumOf { line ->
+        val raw = regex.find(line.lowercase())?.groupValues?.get(1) ?: return@sumOf 0.0
+        raw.filter { !it.isWhitespace() && it != '\u00A0' && it != '\u202F' }
+            .replace(',', '.')
+            .toDoubleOrNull() ?: 0.0
+    }
 }

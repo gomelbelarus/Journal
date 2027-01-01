@@ -56,7 +56,6 @@ import my.journal.model.PotashFill
 import my.journal.model.ShiftInfo
 import my.journal.model.ShiftSchedule
 import my.journal.model.TareFields
-import my.journal.ui.components.SnowCap
 import my.journal.ui.components.SnowfallLayer
 import my.journal.ui.components.isNewYearWindow
 import my.journal.ui.components.AutoScaledText
@@ -510,10 +509,7 @@ private fun ShiftHero(
     val heroText = MaterialTheme.colorScheme.onPrimaryContainer
     val fillPercent = PotashFill.cappedPercent(snapshot.fillTonnes)
     val hasFill = snapshot.fillTonnes > 0.0
-    // 31 декабря — 3 января: на верхней кромке карточки лежит снег
-    val snow = isNewYearWindow()
 
-    Box(modifier = Modifier.fillMaxWidth()) {
     Surface(
         shape = RoundedCornerShape(s.dp(20f)),
         color = heroBg,
@@ -601,17 +597,6 @@ private fun ShiftHero(
                 }
             }
         }
-    }
-    if (snow) {
-        // Сугроб лежит СВЕРХУ карточки: рисуется вне её границ, кромка слегка перекрыта
-        SnowCap(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(s.dp(16f))
-                .offset(y = s.dp(-12f)),
-        )
-    }
     }
 }
 

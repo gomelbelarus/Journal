@@ -55,6 +55,9 @@ import my.journal.model.PotashFill
 import my.journal.model.ShiftInfo
 import my.journal.model.ShiftSchedule
 import my.journal.model.TareFields
+import my.journal.ui.components.SnowCap
+import my.journal.ui.components.SnowfallLayer
+import my.journal.ui.components.isNewYearWindow
 import my.journal.ui.components.AutoScaledText
 import my.journal.ui.components.PotashFillDialog
 import my.journal.ui.components.UpdateCheckNotice
@@ -116,6 +119,16 @@ fun HomeScreen(
             val wide = maxWidth >= 600.dp
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.weight(1f)) {
+                    // Новогодний снег: 31 декабря — 3 января, автоматически и без отключения
+                    val newYear = isNewYearWindow()
+                    if (newYear) {
+                        SnowfallLayer(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(s.dp(300f)),
+                        )
+                    }
                     if (wide) {
                         WideLayout(
                             shiftInfo = shiftInfo,
@@ -502,6 +515,16 @@ private fun ShiftHero(
         color = heroBg,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        Box {
+        if (isNewYearWindow()) {
+            // Сугроб на верхней кромке карточки, как в Telegram
+            SnowCap(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(s.dp(15f)),
+            )
+        }
         Column(
             modifier = Modifier.padding(s.dp(14f)),
             verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
@@ -583,6 +606,7 @@ private fun ShiftHero(
                     )
                 }
             }
+        }
         }
     }
 }

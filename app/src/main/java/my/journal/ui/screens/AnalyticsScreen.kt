@@ -21,6 +21,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -109,6 +111,8 @@ fun AnalyticsScreen(
     val haptics = rememberHaptics()
 
     var period by remember { mutableStateOf(AnalyticsPeriod.MONTH) }
+    // Выбранный год для «ЗА ГОД»: null — текущий год, иначе один из годов архива
+    var year by remember { mutableStateOf<Int?>(null) }
     var filter by remember { mutableStateOf(AnalyticsFilter.ALL) }
     var sort by remember { mutableStateOf(AnalyticsSort.DATE_ASC) }
     var sortMenuOpen by remember { mutableStateOf(false) }
@@ -117,17 +121,22 @@ fun AnalyticsScreen(
     val revealedKeys = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
 
     val archive = store.archive
-    val data = remember(archive, period, filter, sort) {
+    // Годы, за которые есть записи (плюс текущий) — от нового к старому
+    val years = remember(archive) { ShiftAnalytics.availableYears(archive) }
+    // Если выбранный год пропал из архива (например, записи удалили) — возвращаемся к текущему
+    val selectedYear = year?.takeIf { it in years } ?: years.first()
+    val data = remember(archive, period, filter, sort, selectedYear) {
         ShiftAnalytics.build(
             archive = archive,
             period = period,
             filter = filter,
             sort = sort,
+            year = if (period == AnalyticsPeriod.YEAR) selectedYear else null,
         )
     }
 
-    // Смена периода и фильтра — карточки раскрываем заново, показ анимаций начинается с нуля
-    LaunchedEffect(period, filter, sort) {
+    // Смена периода, года и фильтра — карточки раскрываем заново, показ анимаций начинается с нуля
+    LaunchedEffect(period, year, filter, sort) {
         expandedShift = null
         revealedKeys.clear()
     }
@@ -236,6 +245,21 @@ fun AnalyticsScreen(
                             period = it
                         },
                     )
+                }
+            }
+            // Годы: показываем, только если в архиве есть записи за прошлые годы
+            if (period == AnalyticsPeriod.YEAR && years.size > 1) {
+                item(key = "year") {
+                    RevealCard(key = "year", index = revealIndex++, revealed = revealedKeys) {
+                        YearSwitcher(
+                            years = years,
+                            selected = selectedYear,
+                            onSelect = {
+                                haptics.tap()
+                                year = it
+                            },
+                        )
+                    }
                 }
             }
             item(key = "filters") {
@@ -632,6 +656,66 @@ private fun PeriodSwitcher(
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         modifier = Modifier.padding(vertical = s.dp(8f)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Выбор года для просмотра «ЗА ГОД»: текущий и все прошлые годы, за которые в архиве есть записи.
+ * Полоса прокручивается вбок, поэтому годы не ломают вёрстку.
+ */
+@Composable
+private fun YearSwitcher(
+    years: List<Int>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val s = LocalUiScale.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
+    ) {
+        years.forEach { option ->
+            val isSelected = option == selected
+            Surface(
+                shape = CircleShape,
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    },
+                ),
+                modifier = Modifier
+                    .heightIn(min = s.dp(34f))
+                    .clickable { onSelect(option) },
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = s.dp(14f), vertical = s.dp(6f)),
+                ) {
+                    AutoScaledText(
+                        text = option.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }

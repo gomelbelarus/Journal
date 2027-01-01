@@ -159,11 +159,46 @@ object ShiftAnalytics {
     }
 
     /**
+     * Годы, за которые в архиве есть записи, плюс текущий год — от нового к старому.
+     * Первым всегда идёт текущий год: аналитика открывается на нём.
+     */
+    fun availableYears(
+        archive: List<JournalRecord>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<Int> {
+        val years = mutableSetOf<Int>()
+        archive.forEach { entry ->
+            years.add(Calendar.getInstance().apply { timeInMillis = entry.createdAtMs }.get(Calendar.YEAR))
+        }
+        years.add(Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.YEAR))
+        return years.sortedDescending()
+    }
+
+    /** Первое января выбранного года — чтобы границы периода считались по нему, а не по текущей дате. */
+    private fun yearAnchor(year: Int, nowMs: Long): Long {
+        val now = Calendar.getInstance().apply { timeInMillis = nowMs }
+        if (year >= now.get(Calendar.YEAR)) return nowMs
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, Calendar.DECEMBER)
+            set(Calendar.DAY_OF_MONTH, 31)
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return cal.timeInMillis
+    }
+
+
+    /**
      * Кэш итогов: годовой период на большом архиве считается заметно долго,
      * а при переключении «месяц ⇄ год» и фильтров одни и те же данные считаются повторно.
      * Ключ — отпечаток архива + параметры, поэтому кэш не отдаёт устаревшие числа.
      */
-    private const val CACHE_SIZE = 4
+    private const val CACHE_SIZE = 8
     private val cache = object : LinkedHashMap<String, AnalyticsData>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AnalyticsData>?): Boolean =
             size > CACHE_SIZE
@@ -183,10 +218,11 @@ object ShiftAnalytics {
         filter: AnalyticsFilter,
         sort: AnalyticsSort,
         nowMs: Long = System.currentTimeMillis(),
+        year: Int? = null,
     ): AnalyticsData {
-        val cacheKey = "${archiveFingerprint(archive)}|$period|$filter|$sort|${nowMs / 60_000}"
+        val cacheKey = "${archiveFingerprint(archive)}|$period|${year ?: "-"}|$filter|$sort|${nowMs / 60_000}"
         synchronized(cache) { cache[cacheKey] }?.let { return it }
-        return buildUncached(archive, period, filter, sort, nowMs).also { data ->
+        return buildUncached(archive, period, filter, sort, nowMs, year).also { data ->
             synchronized(cache) { cache[cacheKey] = data }
         }
     }
@@ -197,8 +233,11 @@ object ShiftAnalytics {
         filter: AnalyticsFilter,
         sort: AnalyticsSort,
         nowMs: Long,
+        year: Int? = null,
     ): AnalyticsData {
-        val (startMs, endMs) = periodBounds(period, nowMs)
+        // Выбранный год сдвигает период назад: считаем январь—декабрь именно этого года
+        val anchorMs = if (period == AnalyticsPeriod.YEAR && year != null) yearAnchor(year, nowMs) else nowMs
+        val (startMs, endMs) = periodBounds(period, anchorMs)
         val periodShifts = archive.filter { it.createdAtMs in startMs until endMs }
 
         // Смены: каждая со своей статистикой
@@ -251,7 +290,7 @@ object ShiftAnalytics {
         }
 
         return AnalyticsData(
-            periodLabel = periodLabel(period, nowMs),
+            periodLabel = periodLabel(period, anchorMs),
             shiftCount = periodShifts.size,
             recordCount = total.records,
             documentCount = total.documents,

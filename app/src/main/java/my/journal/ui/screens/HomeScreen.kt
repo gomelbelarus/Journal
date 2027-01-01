@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -512,29 +513,14 @@ private fun ShiftHero(
     // 31 декабря — 3 января: на верхней кромке карточки лежит снег
     val snow = isNewYearWindow()
 
+    Box(modifier = Modifier.fillMaxWidth()) {
     Surface(
         shape = RoundedCornerShape(s.dp(20f)),
         color = heroBg,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Box {
-        if (snow) {
-            // Сугроб на верхней кромке карточки, как в Telegram
-            SnowCap(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(s.dp(15f)),
-            )
-        }
         Column(
-            // при снеге сверху оставляем место, чтобы сугроб не закрывал первую строку
-            modifier = Modifier.padding(
-                start = s.dp(14f),
-                end = s.dp(14f),
-                top = if (snow) s.dp(21f) else s.dp(14f),
-                bottom = s.dp(14f),
-            ),
+            modifier = Modifier.padding(s.dp(14f)),
             verticalArrangement = Arrangement.spacedBy(s.dp(4f)),
         ) {
             AutoScaledText(
@@ -615,7 +601,17 @@ private fun ShiftHero(
                 }
             }
         }
-        }
+    }
+    if (snow) {
+        // Сугроб лежит СВЕРХУ карточки: рисуется вне её границ, кромка слегка перекрыта
+        SnowCap(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(s.dp(16f))
+                .offset(y = s.dp(-12f)),
+        )
+    }
     }
 }
 

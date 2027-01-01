@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -52,8 +53,8 @@ private fun buildFlakes(count: Int, seed: Int = 20270101): List<Flake> {
             start = random.nextFloat(),
             // целая скорость — чтобы на стыке циклов снежинки не прыгали
             speed = 1 + random.nextInt(3),
-            radius = 0.9f + random.nextFloat() * 2.4f,
-            swayAmp = 4f + random.nextFloat() * 12f,
+            radius = 1.7f + random.nextFloat() * 3.0f,
+            swayAmp = 5f + random.nextFloat() * 16f,
             swayCycles = 1 + random.nextInt(3),
             swayPhase = random.nextFloat() * 2f * PI.toFloat(),
             alpha = 0.35f + random.nextFloat() * 0.5f,
@@ -68,7 +69,7 @@ private fun buildFlakes(count: Int, seed: Int = 20270101): List<Flake> {
 @Composable
 fun SnowfallLayer(
     modifier: Modifier = Modifier,
-    count: Int = 46,
+    count: Int = 42,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val flakeColor = if (dark) Color(0xFFF4F9FF) else Color(0xFF9AB6CC)
@@ -77,7 +78,7 @@ fun SnowfallLayer(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6_000, easing = LinearEasing),
+            animation = tween(durationMillis = 14_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "snowfall_phase",
@@ -138,11 +139,22 @@ fun SnowCap(
         path.lineTo(width, 0f)
         path.close()
 
-        drawPath(path, color = color.copy(alpha = 0.96f))
+        // края сугроба растворяются, чтобы он не выглядел приклеенной полосой
+        drawPath(
+            path = path,
+            brush = Brush.horizontalGradient(
+                0f to color.copy(alpha = 0f),
+                0.07f to color.copy(alpha = 0.96f),
+                0.93f to color.copy(alpha = 0.96f),
+                1f to color.copy(alpha = 0f),
+                startX = 0f,
+                endX = width,
+            ),
+        )
         // мягкая тень под сугробом — снег «лежит», а не нарисован поверх
         drawPath(
             path = path,
-            color = Color(0x1A0F1B24),
+            color = Color(0x160F1B24),
             style = Stroke(width = 3f),
         )
     }

@@ -11,8 +11,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,14 +25,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -156,20 +152,6 @@ fun UpdateSheetHost() {
         }
     }
 
-    // Короткая плашка сверху: видно, что проверка обновлений при запуске действительно идёт
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            UpdateStatusPill(state = state, installedVersion = UpdateController.installedVersion)
-        }
-    }
-
     UpdateSheet(
         state = state,
         installedVersion = UpdateController.installedVersion,
@@ -191,72 +173,6 @@ fun UpdateSheetHost() {
             UpdateController.install(context)
         },
     )
-}
-
-/**
- * Плашка состояния проверки обновлений (не модальная, не мешает работе):
- * «ПРОВЕРКА ОБНОВЛЕНИЙ…» → «ОБНОВЛЕНИЙ НЕТ · УСТАНОВЛЕНА 1.6» → сама исчезает.
- * Ошибка проверки тоже видна, но тоже исчезает сама.
- */
-@Composable
-private fun UpdateStatusPill(state: UpdateState, installedVersion: String) {
-    val visible = state is UpdateState.Checking ||
-        state is UpdateState.UpToDate ||
-        state is UpdateState.CheckError
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(animationSpec = tween(180)) + slideInVertically(animationSpec = tween(220)) { -it },
-        exit = fadeOut(animationSpec = tween(180)) + slideOutVertically(animationSpec = tween(220)) { -it },
-    ) {
-        val checking = state is UpdateState.Checking
-        val failed = state is UpdateState.CheckError
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 3.dp,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                when {
-                    checking -> CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    else -> Icon(
-                        painter = painterResource(
-                            if (failed) R.drawable.ic_info else R.drawable.ic_check,
-                        ),
-                        contentDescription = null,
-                        tint = if (failed) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-                Text(
-                    text = when {
-                        checking -> "ПРОВЕРКА ОБНОВЛЕНИЙ…"
-                        failed -> "НЕ УДАЛОСЬ ПРОВЕРИТЬ ОБНОВЛЕНИЯ"
-                        else -> "ОБНОВЛЕНИЙ НЕТ · УСТАНОВЛЕНА " + installedVersion
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (failed) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                )
-            }
-        }
-    }
 }
 
 /**
